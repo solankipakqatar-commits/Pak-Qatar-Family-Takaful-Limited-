@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
-  Calculator,
   ClipboardList,
   CreditCard,
-  HelpCircle,
   Home,
   LayoutGrid,
   LogIn,
@@ -44,6 +42,7 @@ import {
 } from './data/pqfsData';
 import {
   ensureLoadingAssetsReady,
+  LaunchOpeningScreen,
   NavigationLoadingOverlay,
   PakQatarLogo,
   SplashScreen,
@@ -72,6 +71,10 @@ import {
   PakQatarAssistant,
 } from './components/PakQatarAssistant';
 import {
+  FloatingNavSection,
+  FloatingSectionNav,
+} from './components/FloatingSectionNav';
+import {
   PQ_EASE,
   PqDirectionalSwap,
   PqDrawer,
@@ -98,6 +101,7 @@ const NAV_ITEMS: {
 function AppContent() {
   const { direction, triggerTransition } = useScreenTransition();
   const [screen, setScreen] = useState<AuthScreen>('splash');
+  const [guestIntroActive, setGuestIntroActive] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -108,6 +112,7 @@ function AppContent() {
   // Centralized 2-second ornamental video loading state (used for auth & launch loading)
   const [navLoading, setNavLoading] = useState(false);
   const transitionTimerRef = useRef<number | null>(null);
+  const guestIntroExitTimerRef = useRef<number | null>(null);
   const transitionInFlightRef = useRef(false);
 
   // Domain states
@@ -140,11 +145,33 @@ function AppContent() {
   const [guestMenuOpen, setGuestMenuOpen] = useState(false);
 
   useEffect(() => {
+    void ensureLoadingAssetsReady();
     return () => {
       if (transitionTimerRef.current !== null) {
         window.clearTimeout(transitionTimerRef.current);
       }
+      if (guestIntroExitTimerRef.current !== null) {
+        window.clearTimeout(guestIntroExitTimerRef.current);
+      }
     };
+  }, []);
+
+  const handleGuestIntroComplete = useCallback(() => {
+    setIsAuthenticated(false);
+    setGuestApplySeed(null);
+    setGuestSection('overview');
+    setActiveTab('home');
+    setScreen('app');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    if (guestIntroExitTimerRef.current !== null) {
+      window.clearTimeout(guestIntroExitTimerRef.current);
+    }
+    guestIntroExitTimerRef.current = window.setTimeout(() => {
+      guestIntroExitTimerRef.current = null;
+      setGuestIntroActive(false);
+    }, 32);
   }, []);
 
   const navigateWithLines = useCallback(
@@ -398,7 +425,7 @@ function AppContent() {
 
   const renderScreen = () => {
     if (screen === 'splash') {
-      return <SplashScreen onComplete={() => setScreen('welcome')} />;
+      return <LaunchOpeningScreen onComplete={() => setScreen('welcome')} />;
     }
 
     if (screen === 'welcome') {
@@ -406,15 +433,16 @@ function AppContent() {
         <WelcomeView
           language={language}
           onLanguageChange={setLanguage}
-          onExploreGuest={() =>
-            navigateWithLines(() => {
-              setIsAuthenticated(false);
-              setGuestApplySeed(null);
-              setGuestSection('overview');
-              setActiveTab('home');
-              setScreen('app');
-            }, 'forward')
-          }
+          onExploreGuest={() => {
+            if (
+              guestIntroActive ||
+              transitionInFlightRef.current ||
+              transitionTimerRef.current !== null
+            ) {
+              return;
+            }
+            setGuestIntroActive(true);
+          }}
           onGoLogin={() => navigateWithLines(() => setScreen('login'), 'forward')}
           onGoRegister={() =>
             navigateWithLines(() => {
@@ -594,7 +622,11 @@ function AppContent() {
           </header>
 
           {/* Scrollable Content Viewport */}
-          <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-24 lg:pb-10 overflow-x-clip">
+          <main
+            className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 ${
+              !isAuthenticated ? 'lg:pb-28' : 'lg:pb-10'
+            } overflow-x-clip`}
+          >
             <PqDirectionalSwap
               swapKey={`${activeTab}-${selectedProduct?.id ?? ''}-${applyingProduct?.id ?? ''}-${moreSubSection}-${guestSection}-${protectionSubTab}-${familyMode}`}
               direction={direction}
@@ -843,164 +875,50 @@ function AppContent() {
           </main>
         </div>
 
-        {/* Mobile Bottom Navigation Bar: 4-tab Guest Mode (Screen 2) vs 6-tab Customer Mode */}
-        <nav
-          aria-label="Mobile Bottom Navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pq-glass-chrome border-t-2 border-[#F5B335]/65 pb-safe"
-        >
-          {!isAuthenticated ? (
-            <div className="grid grid-cols-4 items-center h-[60px]">
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    activeTab === 'home' &&
-                    guestSection === 'overview' &&
-                    !selectedProduct &&
-                    !applyingProduct
-                  ) {
-                    return;
-                  }
-                  navigateWithLines(() => {
-                    setSelectedProduct(null);
-                    setApplyingProduct(null);
-                    setGuestSection('overview');
-                    setActiveTab('home');
-                  }, 'back');
-                }}
-                className={`relative h-full flex flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
-                  activeTab === 'home' && guestSection === 'overview'
-                    ? 'text-[#A32035]'
-                    : 'text-[#5C6066]'
-                }`}
-              >
-                {activeTab === 'home' && guestSection === 'overview' && (
-                  <motion.span
-                    layoutId="mobile-guest-nav-active"
-                    transition={{ duration: 0.24, ease: PQ_EASE }}
-                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-gradient-to-r from-[#A32035] via-[#F5B335] to-[#A32035]"
-                    aria-hidden="true"
-                  />
-                )}
-                <Home className="w-[19px] h-[19px]" />
-                <span className="text-[11px] font-medium leading-tight">
-                  {language === 'ur' ? 'ہوم' : 'Home'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    activeTab === 'home' &&
-                    guestSection === 'calculator' &&
-                    !selectedProduct &&
-                    !applyingProduct
-                  ) {
-                    return;
-                  }
-                  navigateWithLines(() => {
-                    setSelectedProduct(null);
-                    setApplyingProduct(null);
-                    setGuestSection('calculator');
-                    setActiveTab('home');
-                  }, 'forward');
-                }}
-                className={`relative h-full flex flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
-                  activeTab === 'home' && guestSection === 'calculator'
-                    ? 'text-[#A32035]'
-                    : 'text-[#5C6066]'
-                }`}
-              >
-                {activeTab === 'home' && guestSection === 'calculator' && (
-                  <motion.span
-                    layoutId="mobile-guest-nav-active"
-                    transition={{ duration: 0.24, ease: PQ_EASE }}
-                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-gradient-to-r from-[#A32035] via-[#F5B335] to-[#A32035]"
-                    aria-hidden="true"
-                  />
-                )}
-                <Calculator className="w-[19px] h-[19px]" />
-                <span className="text-[11px] font-medium leading-tight">
-                  {language === 'ur' ? 'کیلکولیٹر' : 'Calculator'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    activeTab === 'home' &&
-                    guestSection === 'faqs' &&
-                    !selectedProduct &&
-                    !applyingProduct
-                  ) {
-                    return;
-                  }
-                  navigateWithLines(() => {
-                    setSelectedProduct(null);
-                    setApplyingProduct(null);
-                    setGuestSection('faqs');
-                    setActiveTab('home');
-                  }, 'forward');
-                }}
-                className={`relative h-full flex flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
-                  activeTab === 'home' && guestSection === 'faqs'
-                    ? 'text-[#A32035]'
-                    : 'text-[#5C6066]'
-                }`}
-              >
-                {activeTab === 'home' && guestSection === 'faqs' && (
-                  <motion.span
-                    layoutId="mobile-guest-nav-active"
-                    transition={{ duration: 0.24, ease: PQ_EASE }}
-                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-gradient-to-r from-[#A32035] via-[#F5B335] to-[#A32035]"
-                    aria-hidden="true"
-                  />
-                )}
-                <HelpCircle className="w-[19px] h-[19px]" />
-                <span className="text-[11px] font-medium leading-tight">FAQs</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    activeTab === 'home' &&
-                    guestSection === 'contact' &&
-                    !selectedProduct &&
-                    !applyingProduct
-                  ) {
-                    return;
-                  }
-                  navigateWithLines(() => {
-                    setSelectedProduct(null);
-                    setApplyingProduct(null);
-                    setGuestSection('contact');
-                    setActiveTab('home');
-                  }, 'forward');
-                }}
-                className={`relative h-full flex flex-col items-center justify-center gap-0.5 px-1 transition-colors ${
-                  activeTab === 'home' && guestSection === 'contact'
-                    ? 'text-[#A32035]'
-                    : 'text-[#5C6066]'
-                }`}
-              >
-                {activeTab === 'home' && guestSection === 'contact' && (
-                  <motion.span
-                    layoutId="mobile-guest-nav-active"
-                    transition={{ duration: 0.24, ease: PQ_EASE }}
-                    className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-gradient-to-r from-[#A32035] via-[#F5B335] to-[#A32035]"
-                    aria-hidden="true"
-                  />
-                )}
-                <PhoneCall className="w-[19px] h-[19px]" />
-                <span className="text-[11px] font-medium leading-tight">
-                  {language === 'ur' ? 'رابطہ' : 'Contact'}
-                </span>
-              </button>
-            </div>
-          ) : (
+        {/* Responsive Floating Glass Navigation (Guest: Home, Calculator, FAQs, Contacts) & Customer 6-Tab Mobile Bar */}
+        {!isAuthenticated ? (
+          <FloatingSectionNav
+            activeSection={
+              !selectedProduct && !applyingProduct && activeTab === 'home'
+                ? guestSection === 'overview'
+                  ? 'home'
+                  : guestSection === 'calculator'
+                  ? 'calculator'
+                  : guestSection === 'faqs'
+                  ? 'faqs'
+                  : guestSection === 'contact'
+                  ? 'contact'
+                  : null
+                : null
+            }
+            language={language}
+            onSelectSection={(section: FloatingNavSection) => {
+              const targetGuestSection: GuestHomeSection =
+                section === 'home' ? 'overview' : section;
+              if (
+                activeTab === 'home' &&
+                guestSection === targetGuestSection &&
+                !selectedProduct &&
+                !applyingProduct
+              ) {
+                if (typeof window !== 'undefined') {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+                return;
+              }
+              navigateWithLines(() => {
+                setSelectedProduct(null);
+                setApplyingProduct(null);
+                setGuestSection(targetGuestSection);
+                setActiveTab('home');
+              }, section === 'home' ? 'back' : 'forward');
+            }}
+          />
+        ) : (
+          <nav
+            aria-label="Mobile Bottom Navigation"
+            className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pq-glass-chrome border-t-2 border-[#F5B335]/65 pb-safe"
+          >
             <div className="grid grid-cols-6 items-center h-[60px]">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -1030,8 +948,8 @@ function AppContent() {
                 );
               })}
             </div>
-          )}
-        </nav>
+          </nav>
+        )}
 
         {/* Guest Hamburger Drawer (Screen 2 top-right menu) */}
         <PqDrawer
@@ -1134,7 +1052,7 @@ function AppContent() {
         <motion.div
           key={screen}
           initial={
-            screen === 'splash'
+            screen === 'splash' || guestIntroActive
               ? false
               : {
                   opacity: 0,
@@ -1144,12 +1062,16 @@ function AppContent() {
                 }
           }
           animate={{ opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }}
-          exit={{
-            opacity: 0,
-            x: direction === 'forward' ? -14 : 14,
-            scale: 0.99,
-            filter: 'blur(3px)',
-          }}
+          exit={
+            guestIntroActive
+              ? { opacity: 0, transition: { duration: 0 } }
+              : {
+                  opacity: 0,
+                  x: direction === 'forward' ? -14 : 14,
+                  scale: 0.99,
+                  filter: 'blur(3px)',
+                }
+          }
           transition={{ duration: 0.28, ease: PQ_EASE }}
         >
           {renderScreen()}
@@ -1195,7 +1117,7 @@ function AppContent() {
       </PqModal>
 
       <PakQatarAssistant
-        visible={screen !== 'splash' && !navLoading}
+        visible={screen === 'app' && !guestIntroActive && !navLoading}
         hasBottomNav={screen === 'app'}
         isAuthenticated={isAuthenticated}
         authToken={authToken}
@@ -1205,6 +1127,11 @@ function AppContent() {
         claims={claims}
         onNavigateAction={handleAssistantNavigation}
       />
+      <AnimatePresence>
+        {guestIntroActive && (
+          <SplashScreen key="pqfs-guest-intro" onComplete={handleGuestIntroComplete} />
+        )}
+      </AnimatePresence>
       <NavigationLoadingOverlay visible={navLoading} />
     </>
   );

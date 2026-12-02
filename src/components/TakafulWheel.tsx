@@ -1,6 +1,7 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
+  ArrowRight,
   Briefcase,
   Building2,
   ChevronLeft,
@@ -12,35 +13,18 @@ import {
 } from 'lucide-react';
 import { FamilyProductCategory, TakafulProduct } from '../types/pqfs';
 import { TAKAFUL_PRODUCTS } from '../data/pqfsData';
-import {
-  PQ_CATEGORY_ENTER_S,
-  PQ_CATEGORY_EXIT_EASE,
-  PQ_CATEGORY_EXIT_S,
-  PQ_EASE,
-  PqFloatingCategoryBar,
-} from './MotionPrimitives';
+import { PqFloatingCategoryBar } from './MotionPrimitives';
 
-const REFERENCE_MAN_SRC = '/assets/aistudio/Always_Remember_Your_Afterlife__9a147a72.jpg';
+const REFERENCE_DIAL_IMAGE = '/assets/aistudio/Always_Remember_Your_Afterlife__9a147a72.jpg';
 
-const CATEGORY_ORDER: Record<FamilyProductCategory, number> = {
-  all: 0,
-  'savings-retirement': 1,
-  'health-group': 2,
-};
-
-let cachedProcessedManUrl: string | null = null;
-
-const SHORT_RING_LABELS: Record<string, string> = {
-  'ft-family-savings': 'FAMILY SAVINGS',
-  'ft-child-education': 'CHILD EDUCATION',
-  'ft-mahana-bachat': 'MAHANA BACHAT',
-  'ft-retirement-wealth': 'RETIREMENT PLAN',
-  'ft-lifetime-kafalat': 'KAFALAT PLAN',
-  'ft-vps-pension': 'VPS PENSION',
-  'ft-health-elaaj': 'ELAAJ HEALTH',
-  'ft-group-family': 'GROUP FAMILY',
-  'ft-group-health': 'GROUP HEALTH',
-};
+const CX = 220;
+const CY = 220;
+const R_DIAL = 216;
+const R_WHITE_RIM = 211;
+const R_WEDGE_OUTER = 209;
+const R_WEDGE_INNER = 142;
+const R_TICK_OUTER = 208;
+const R_TICK_INNER = 200;
 
 export function ProductIcon({
   iconKey,
@@ -65,78 +49,212 @@ export function ProductIcon({
   }
 }
 
+function normalizeDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360;
+}
+
+function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + radius * Math.cos(rad),
+    y: cy + radius * Math.sin(rad),
+  };
+}
+
+function buildWedgePath(
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  startDeg: number,
+  endDeg: number
+): string {
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+  const oStart = polarToCartesian(cx, cy, outerR, startDeg);
+  const oEnd = polarToCartesian(cx, cy, outerR, endDeg);
+  const iEnd = polarToCartesian(cx, cy, innerR, endDeg);
+  const iStart = polarToCartesian(cx, cy, innerR, startDeg);
+
+  return [
+    `M ${oStart.x.toFixed(2)} ${oStart.y.toFixed(2)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${oEnd.x.toFixed(2)} ${oEnd.y.toFixed(2)}`,
+    `L ${iEnd.x.toFixed(2)} ${iEnd.y.toFixed(2)}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${iStart.x.toFixed(2)} ${iStart.y.toFixed(2)}`,
+    'Z',
+  ].join(' ');
+}
+
+function buildTextArcPath(
+  cx: number,
+  cy: number,
+  radius: number,
+  startDeg: number,
+  endDeg: number,
+  reverseDirection: boolean
+): string {
+  const largeArc = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  const p1 = polarToCartesian(cx, cy, radius, reverseDirection ? endDeg : startDeg);
+  const p2 = polarToCartesian(cx, cy, radius, reverseDirection ? startDeg : endDeg);
+  const sweepFlag = reverseDirection ? 0 : 1;
+  return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} ${sweepFlag} ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+}
+
+function splitIntoBalancedLines(name: string, productCount: number): string[] {
+  const clean = name.trim();
+  const words = clean.split(/\s+/);
+  if (words.length <= 1) return [clean];
+
+  const singleLineBudget = productCount <= 3 ? 22 : productCount <= 6 ? 15 : 12;
+  if (clean.length <= singleLineBudget) return [clean];
+
+  const useThreeLines = productCount > 6 && words.length >= 4 && clean.length > 23;
+
+  if (!useThreeLines) {
+    let bestSplit = 1;
+    let bestScore = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const first = words.slice(0, i).join(' ');
+      const second = words.slice(i).join(' ');
+      const maxLen = Math.max(first.length, second.length);
+      const diff = Math.abs(first.length - second.length);
+      const orphanPenalty = first === '&' || second === '&' ? 40 : 0;
+      const score = maxLen * 3 + diff + orphanPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        bestSplit = i;
+      }
+    }
+    return [words.slice(0, bestSplit).join(' '), words.slice(bestSplit).join(' ')];
+  }
+
+  let bestI = 1;
+  let bestJ = 2;
+  let bestScore = Infinity;
+  for (let i = 1; i < words.length - 1; i++) {
+    for (let j = i + 1; j < words.length; j++) {
+      const l1 = words.slice(0, i).join(' ');
+      const l2 = words.slice(i, j).join(' ');
+      const l3 = words.slice(j).join(' ');
+      const maxLen = Math.max(l1.length, l2.length, l3.length);
+      const minLen = Math.min(l1.length, l2.length, l3.length);
+      const orphanPenalty =
+        l1 === '&' || l2 === '&' || l3 === '&' ? 40 : l1.length <= 2 || l3.length <= 2 ? 12 : 0;
+      const score = maxLen * 4 + (maxLen - minLen) + orphanPenalty;
+      if (score < bestScore) {
+        bestScore = score;
+        bestI = i;
+        bestJ = j;
+      }
+    }
+  }
+
+  return [
+    words.slice(0, bestI).join(' '),
+    words.slice(bestI, bestJ).join(' '),
+    words.slice(bestJ).join(' '),
+  ];
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function nearestIndexFromWheelAngle(wheelDeg: number, count: number): number {
+  if (count <= 0) return 0;
+  const step = 360 / count;
+  const rawIdx = Math.round(-wheelDeg / step);
+  return ((rawIdx % count) + count) % count;
+}
+
 /**
- * Extracts the exact overhead photograph of the man in white clothing looking at his phone
- * from the reference image and maps only the orange/red dial backdrop onto Pak-Qatar Green (#007A48),
- * preserving his pose, white shirt, dark trousers, hair, shoes, and cast shadow.
+ * Adapts ONLY the warm orange/red circular floor around the man in the uploaded
+ * reference image into luminance-matched Pak-Qatar Green (#007A48), preserving
+ * his white shirt, dark hair, dark trousers/shoes, and mobile phone with a soft
+ * radial feather edge blending smoothly into the #007A48 inner dial circle.
  */
-const CentralManFigure: React.FC = () => {
-  const [processedUrl, setProcessedUrl] = useState<string | null>(() => cachedProcessedManUrl);
+function useGreenAdaptedReferenceFigure(): string | null {
+  const [processedUrl, setProcessedUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (cachedProcessedManUrl) return;
     let cancelled = false;
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.src = REFERENCE_MAN_SRC;
+    img.src = REFERENCE_DIAL_IMAGE;
 
     img.onload = () => {
       if (cancelled) return;
-      const size = 240;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      try {
+        const srcW = img.naturalWidth || 469;
+        const srcH = img.naturalHeight || 464;
+        const cropSize = Math.round(Math.min(srcW, srcH) * 0.48);
+        const cropX = Math.round(srcW * 0.49 - cropSize * 0.52);
+        const cropY = Math.round(srcH * 0.49 - cropSize * 0.48);
 
-      const sx = img.width * 0.305;
-      const sy = img.height * 0.305;
-      const sSize = img.width * 0.39;
-      ctx.drawImage(img, sx, sy, sSize, sSize, 0, 0, size, size);
+        const canvas = document.createElement('canvas');
+        canvas.width = cropSize;
+        canvas.height = cropSize;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
 
-      const imageData = ctx.getImageData(0, 0, size, size);
-      const d = imageData.data;
-      const half = size / 2;
+        ctx.drawImage(img, cropX, cropY, cropSize, cropSize, 0, 0, cropSize, cropSize);
+        const imageData = ctx.getImageData(0, 0, cropSize, cropSize);
+        const data = imageData.data;
 
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const i = (y * size + x) * 4;
-          const r = d[i];
-          const g = d[i + 1];
-          const b = d[i + 2];
+        const half = cropSize / 2;
+        const innerFadeR = half * 0.6;
+        const outerFadeR = half * 0.96;
+        const refFloorLum = 0.43;
 
-          const dx = (x - half) / half;
-          const dy = (y - half) / half;
-          const dist = Math.sqrt(dx * dx + dy * dy);
+        for (let y = 0; y < cropSize; y++) {
+          for (let x = 0; x < cropSize; x++) {
+            const idx = (y * cropSize + x) * 4;
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
 
-          const edgeAlpha = dist >= 0.96 ? 0 : dist <= 0.68 ? 1 : 1 - (dist - 0.68) / 0.28;
+            const warmDelta = r - b;
+            const orangeRatio = r - g;
+            const maxC = Math.max(r, g, b);
+            const minC = Math.min(r, g, b);
+            const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
 
-          const rMinusB = r - b;
-          const rMinusG = r - g;
-          const orangeStrength =
-            Math.max(0, Math.min(1, (rMinusB - 48) / 42)) *
-            Math.max(0, Math.min(1, (rMinusG - 28) / 34));
+            const handDx = x - cropSize * 0.625;
+            const handDy = y - cropSize * 0.51;
+            const nearHands = Math.hypot(handDx, handDy) < cropSize * 0.085 && maxC > 135 && sat < 0.52;
 
-          if (orangeStrength > 0.02) {
-            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-            const shade = Math.max(0.54, Math.min(1.04, lum / 0.52));
-            const targetR = 0;
-            const targetG = Math.round(122 * shade);
-            const targetB = Math.round(72 * shade);
+            let floorBlend = 0;
+            if (!nearHands && warmDelta > 16 && sat > 0.24 && (orangeRatio > 14 || r > g * 1.15)) {
+              const satWeight = Math.min(1, Math.max(0, (sat - 0.24) / 0.34));
+              const warmWeight = Math.min(1, Math.max(0, (warmDelta - 16) / 48));
+              floorBlend = Math.min(1, satWeight * warmWeight * 1.25);
+            }
 
-            d[i] = Math.round(r * (1 - orangeStrength) + targetR * orangeStrength);
-            d[i + 1] = Math.round(g * (1 - orangeStrength) + targetG * orangeStrength);
-            d[i + 2] = Math.round(b * (1 - orangeStrength) + targetB * orangeStrength);
+            if (floorBlend > 0.01) {
+              const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+              const toneScale = Math.max(0.42, Math.min(1.18, lum / refFloorLum));
+              const targetR = Math.round(0 * toneScale);
+              const targetG = Math.min(255, Math.round(122 * toneScale));
+              const targetB = Math.min(255, Math.round(72 * toneScale));
+
+              data[idx] = Math.round(r * (1 - floorBlend) + targetR * floorBlend);
+              data[idx + 1] = Math.round(g * (1 - floorBlend) + targetG * floorBlend);
+              data[idx + 2] = Math.round(b * (1 - floorBlend) + targetB * floorBlend);
+            }
+
+            const dist = Math.hypot(x - half, y - half);
+            if (dist > innerFadeR) {
+              const edgeT = Math.min(1, Math.max(0, (dist - innerFadeR) / (outerFadeR - innerFadeR)));
+              const fadeAlpha = 1 - edgeT * edgeT * (3 - 2 * edgeT);
+              data[idx + 3] = Math.round(data[idx + 3] * fadeAlpha);
+            }
           }
-
-          d[i + 3] = Math.round(255 * edgeAlpha);
         }
-      }
 
-      ctx.putImageData(imageData, 0, 0);
-      const url = canvas.toDataURL('image/png');
-      cachedProcessedManUrl = url;
-      setProcessedUrl(url);
+        ctx.putImageData(imageData, 0, 0);
+        setProcessedUrl(canvas.toDataURL('image/png'));
+      } catch {
+        setProcessedUrl(null);
+      }
     };
 
     return () => {
@@ -144,285 +262,8 @@ const CentralManFigure: React.FC = () => {
     };
   }, []);
 
-  if (!processedUrl) {
-    return (
-      <div className="w-[47%] aspect-square max-w-[122px] max-h-[122px] rounded-full bg-[#007A48] shrink-0" />
-    );
-  }
-
-  return (
-    <img
-      src={processedUrl}
-      alt="Participant in white clothing viewed from above looking at mobile phone"
-      className="w-[47%] aspect-square max-w-[122px] max-h-[122px] rounded-full object-contain pointer-events-none select-none shrink-0"
-    />
-  );
-};
-
-interface DialRingLayerProps {
-  categoryKey: FamilyProductCategory;
-  categoryDirection: 1 | -1;
-  products: TakafulProduct[];
-  selectedIndex: number;
-  rotationDeg: number;
-  activeAccentHex: string;
-  prefersReducedMotion: boolean;
-  onSegmentClick: (e: React.MouseEvent, product: TakafulProduct, index: number) => void;
+  return processedUrl;
 }
-
-const normalizeAngle = (deg: number) => ((deg % 360) + 360) % 360;
-
-/**
- * Snapshot ring layer receiving its category's own products, angles, and selection state so
- * outgoing category rings preserve exact geometry while folding cleanly out before the next enters.
- */
-const DialRingLayer: React.FC<DialRingLayerProps> = memo(
-  ({
-    categoryKey,
-    categoryDirection,
-    products,
-    selectedIndex,
-    rotationDeg,
-    activeAccentHex,
-    prefersReducedMotion,
-    onSegmentClick,
-  }) => {
-    const stepAngle = 360 / products.length;
-
-    const buildLabelArcPath = (index: number) => {
-      const centerDeg = index * stepAngle;
-      const spanDeg = Math.min(62, Math.max(36, stepAngle * 0.9));
-      const isBottomHalf = (() => {
-        const normalized = normalizeAngle(centerDeg + rotationDeg);
-        return normalized > 96 && normalized < 264;
-      })();
-      const radius = isBottomHalf ? 155 : 146;
-
-      const startAngle = isBottomHalf ? centerDeg + spanDeg / 2 : centerDeg - spanDeg / 2;
-      const endAngle = isBottomHalf ? centerDeg - spanDeg / 2 : centerDeg + spanDeg / 2;
-      const sweepFlag = isBottomHalf ? 0 : 1;
-
-      const toXY = (deg: number) => {
-        const rad = ((deg - 90) * Math.PI) / 180;
-        return {
-          x: 190 + radius * Math.cos(rad),
-          y: 190 + radius * Math.sin(rad),
-        };
-      };
-
-      const p1 = toXY(startAngle);
-      const p2 = toXY(endAngle);
-      return `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${radius} ${radius} 0 0 ${sweepFlag} ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
-    };
-
-    const buildSegmentWedgePath = (index: number) => {
-      const centerDeg = index * stepAngle;
-      const startDeg = centerDeg - stepAngle / 2;
-      const endDeg = centerDeg + stepAngle / 2;
-      const rInner = 116.5;
-      const rOuter = 180.7;
-      const largeArc = endDeg - startDeg > 180 ? 1 : 0;
-
-      const toXY = (deg: number, radius: number) => {
-        const rad = ((deg - 90) * Math.PI) / 180;
-        return {
-          x: 190 + radius * Math.cos(rad),
-          y: 190 + radius * Math.sin(rad),
-        };
-      };
-
-      const oStart = toXY(startDeg, rOuter);
-      const oEnd = toXY(endDeg, rOuter);
-      const iEnd = toXY(endDeg, rInner);
-      const iStart = toXY(startDeg, rInner);
-
-      return [
-        `M ${oStart.x.toFixed(2)} ${oStart.y.toFixed(2)}`,
-        `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${oEnd.x.toFixed(2)} ${oEnd.y.toFixed(2)}`,
-        `L ${iEnd.x.toFixed(2)} ${iEnd.y.toFixed(2)}`,
-        `A ${rInner} ${rInner} 0 ${largeArc} 0 ${iStart.x.toFixed(2)} ${iStart.y.toFixed(2)}`,
-        'Z',
-      ].join(' ');
-    };
-
-    return (
-      <motion.div
-        custom={{ reduced: prefersReducedMotion, dir: categoryDirection }}
-        variants={{
-          enter: ({ reduced, dir }: { reduced: boolean; dir: 1 | -1 }) =>
-            reduced ? { opacity: 0 } : { opacity: 0, scale: 0.935, rotate: dir * 9 },
-          center: ({ reduced }: { reduced: boolean; dir: 1 | -1 }) => ({
-            opacity: 1,
-            scale: 1,
-            rotate: 0,
-            transition: {
-              duration: reduced ? 0.12 : PQ_CATEGORY_ENTER_S,
-              ease: PQ_EASE,
-            },
-          }),
-          exit: ({ reduced, dir }: { reduced: boolean; dir: 1 | -1 }) =>
-            reduced
-              ? { opacity: 0, transition: { duration: 0.08 } }
-              : {
-                  opacity: 0,
-                  scale: 0.955,
-                  rotate: -dir * 7,
-                  transition: {
-                    duration: PQ_CATEGORY_EXIT_S,
-                    ease: PQ_CATEGORY_EXIT_EASE,
-                  },
-                },
-        }}
-        initial="enter"
-        animate="center"
-        exit="exit"
-        className="absolute inset-0 rounded-full will-change-transform"
-      >
-        <div
-          className="absolute inset-0 rounded-full will-change-transform"
-          style={{
-            transform: `rotate(${rotationDeg}deg)`,
-          }}
-        >
-          <svg viewBox="0 0 380 380" className="w-full h-full">
-            <defs>
-              {products.map((product, index) => (
-                <path
-                  key={`arc-${product.id}`}
-                  id={`dial-arc-${categoryKey}-${product.id}`}
-                  d={buildLabelArcPath(index)}
-                />
-              ))}
-            </defs>
-
-            {/* Inactive Dark Emerald Segments */}
-            {products.map((product, index) => {
-              if (index === selectedIndex) return null;
-              return (
-                <path
-                  key={`wedge-inactive-${product.id}`}
-                  d={buildSegmentWedgePath(index)}
-                  fill="#00462A"
-                  className="cursor-pointer hover:fill-[#005835]"
-                  style={{
-                    transition: 'fill 260ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  }}
-                  onClick={(e) => onSegmentClick(e, product, index)}
-                />
-              );
-            })}
-
-            {/* Active Burgundy Highlight Wedge */}
-            {products.map((product, index) => {
-              if (index !== selectedIndex) return null;
-              return (
-                <path
-                  key={`wedge-active-${product.id}`}
-                  d={buildSegmentWedgePath(index)}
-                  fill={activeAccentHex}
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  strokeOpacity="0.78"
-                  className="cursor-pointer"
-                  style={{
-                    transition:
-                      'fill 260ms cubic-bezier(0.16, 1, 0.3, 1), stroke-opacity 260ms ease',
-                  }}
-                  onClick={(e) => onSegmentClick(e, product, index)}
-                />
-              );
-            })}
-
-            {/* Gold Segment Dividers */}
-            {products.map((product, index) => {
-              const divAngleDeg = index * stepAngle + stepAngle / 2;
-              const rad = ((divAngleDeg - 90) * Math.PI) / 180;
-              const r1 = 136;
-              const r2 = 158;
-              return (
-                <line
-                  key={`div-${product.id}`}
-                  x1={190 + r1 * Math.cos(rad)}
-                  y1={190 + r1 * Math.sin(rad)}
-                  x2={190 + r2 * Math.cos(rad)}
-                  y2={190 + r2 * Math.sin(rad)}
-                  stroke="#F5B335"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeOpacity="0.92"
-                  className="pointer-events-none"
-                />
-              );
-            })}
-
-            {/* Curved Gill Sans Plan Labels + Gold Active Marker */}
-            {products.map((product, index) => {
-              const isActive = index === selectedIndex;
-              const arcDeg = index * stepAngle;
-              const rDot = 169;
-              const rad = ((arcDeg - 90) * Math.PI) / 180;
-              const labelText = SHORT_RING_LABELS[product.id] ?? product.name.toUpperCase();
-              const compactLabels = products.length > 6;
-
-              return (
-                <g
-                  key={product.id}
-                  role="option"
-                  aria-selected={isActive}
-                  className="cursor-pointer"
-                  onClick={(e) => onSegmentClick(e, product, index)}
-                >
-                  <circle
-                    cx={190 + 148 * Math.cos(rad)}
-                    cy={190 + 148 * Math.sin(rad)}
-                    r={compactLabels ? '30' : '36'}
-                    fill="transparent"
-                  />
-                  {isActive && (
-                    <circle
-                      cx={190 + rDot * Math.cos(rad)}
-                      cy={190 + rDot * Math.sin(rad)}
-                      r="3.6"
-                      fill="#F5B335"
-                    />
-                  )}
-                  <text
-                    fill="#FFFFFF"
-                    fillOpacity={isActive ? 1 : 0.84}
-                    fontSize={
-                      compactLabels
-                        ? isActive
-                          ? '8.9'
-                          : '8.1'
-                        : isActive
-                          ? '11.8'
-                          : '10.8'
-                    }
-                    fontWeight={isActive ? '700' : '600'}
-                    letterSpacing={compactLabels ? '0.03em' : '0.05em'}
-                    style={{
-                      fontFamily:
-                        '"Gill Sans", "Gill Sans MT", "Cabin", -apple-system, BlinkMacSystemFont, sans-serif',
-                    }}
-                  >
-                    <textPath
-                      href={`#dial-arc-${categoryKey}-${product.id}`}
-                      startOffset="50%"
-                      textAnchor="middle"
-                    >
-                      {labelText}
-                    </textPath>
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-      </motion.div>
-    );
-  }
-);
-DialRingLayer.displayName = 'DialRingLayer';
 
 interface TakafulWheelProps {
   category?: FamilyProductCategory;
@@ -431,296 +272,357 @@ interface TakafulWheelProps {
 }
 
 export const TakafulWheel: React.FC<TakafulWheelProps> = ({
-  category,
+  category: controlledCategory,
   onCategoryChange,
   onSelectProduct,
 }) => {
-  const prefersReducedMotion = useReducedMotion();
-  const [internalCategory, setInternalCategory] = useState<FamilyProductCategory>('all');
-  const activeCategory = category ?? internalCategory;
-  const handleCategorySelect = (nextCat: FamilyProductCategory) => {
-    if (onCategoryChange) onCategoryChange(nextCat);
-    else setInternalCategory(nextCat);
-  };
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const uid = useId().replace(/:/g, '');
+  const greenFigureUrl = useGreenAdaptedReferenceFigure();
 
+  const [internalCategory, setInternalCategory] = useState<FamilyProductCategory>('all');
+  const activeCategory = controlledCategory ?? internalCategory;
+
+  // Strictly verified PQFTL Family Takaful plans only (zero PQGTL / General Takaful entries)
   const products = useMemo(() => {
-    if (activeCategory === 'all') return TAKAFUL_PRODUCTS;
-    return TAKAFUL_PRODUCTS.filter((p) => p.category === activeCategory);
+    const pqftlOnly = TAKAFUL_PRODUCTS.filter((p) => p.entity === 'family');
+    if (activeCategory === 'all') return pqftlOnly;
+    return pqftlOnly.filter((p) => p.category === activeCategory);
   }, [activeCategory]);
 
-  const [rotationDeg, setRotationDeg] = useState(0);
+  const stepDeg = 360 / Math.max(1, products.length);
+
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [wheelAngle, setWheelAngle] = useState(0);
+  const wheelAngleRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [prevCategoryState, setPrevCategoryState] = useState<{
-    cat: FamilyProductCategory;
-    dir: 1 | -1;
-  }>({ cat: activeCategory, dir: 1 });
 
-  if (prevCategoryState.cat !== activeCategory) {
-    const nextDir: 1 | -1 =
-      CATEGORY_ORDER[activeCategory] >= CATEGORY_ORDER[prevCategoryState.cat] ? 1 : -1;
-    setPrevCategoryState({ cat: activeCategory, dir: nextDir });
-    setSelectedIndex(0);
-    setRotationDeg(0);
-  }
-  const categoryDirection = prevCategoryState.dir;
-
-  const wheelRef = useRef<HTMLDivElement | null>(null);
-  const latestRotationRef = useRef(0);
-  const rafIdRef = useRef<number | null>(null);
-  const dragStateRef = useRef<{
+  const dialContainerRef = useRef<HTMLDivElement | null>(null);
+  const lastDragEndedAtRef = useRef<number>(0);
+  const dragRef = useRef<{
     active: boolean;
-    pointerId: number | null;
-    captured: boolean;
+    moved: boolean;
     lastAngle: number;
     lastTime: number;
     velocityDegPerMs: number;
-    totalMovedDeg: number;
+    totalTravelDeg: number;
   }>({
     active: false,
-    pointerId: null,
-    captured: false,
+    moved: false,
     lastAngle: 0,
     lastTime: 0,
     velocityDegPerMs: 0,
-    totalMovedDeg: 0,
+    totalTravelDeg: 0,
   });
 
-  const stepAngle = 360 / products.length;
-
-  const cancelSpinAnimation = useCallback(() => {
-    if (rafIdRef.current !== null) {
-      window.cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
+  const cancelAnimation = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
   }, []);
 
-  useEffect(() => {
-    return () => cancelSpinAnimation();
-  }, [cancelSpinAnimation]);
+  useEffect(() => () => cancelAnimation(), [cancelAnimation]);
 
   useEffect(() => {
-    cancelSpinAnimation();
-    latestRotationRef.current = 0;
-  }, [activeCategory, cancelSpinAnimation]);
+    cancelAnimation();
+    wheelAngleRef.current = 0;
+    setWheelAngle(0);
+    setSelectedIndex(0);
+  }, [activeCategory, cancelAnimation]);
 
-  const computeNearestIndex = useCallback(
-    (rot: number) => {
-      const targetBase = normalizeAngle(-rot);
-      let bestIdx = 0;
-      let bestDiff = 360;
-      for (let i = 0; i < products.length; i++) {
-        const nodeBase = i * stepAngle;
-        let diff = Math.abs(targetBase - nodeBase);
-        if (diff > 180) diff = 360 - diff;
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          bestIdx = i;
-        }
+  const handleCategorySelect = (nextCat: FamilyProductCategory) => {
+    if (onCategoryChange) {
+      onCategoryChange(nextCat);
+    } else {
+      setInternalCategory(nextCat);
+    }
+  };
+
+  const safeSelectedIndex = Math.min(selectedIndex, Math.max(0, products.length - 1));
+  const activeProduct = products[safeSelectedIndex] ?? products[0];
+
+  const targetArrowWorldDeg = safeSelectedIndex * stepDeg + wheelAngle;
+  const [arrowAngle, setArrowAngle] = useState(0);
+  const arrowAngleRef = useRef(0);
+  const arrowRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    arrowAngleRef.current = 0;
+    setArrowAngle(0);
+  }, [activeCategory]);
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      arrowAngleRef.current = targetArrowWorldDeg;
+      setArrowAngle(targetArrowWorldDeg);
+      return;
+    }
+
+    if (arrowRafRef.current !== null) {
+      window.cancelAnimationFrame(arrowRafRef.current);
+      arrowRafRef.current = null;
+    }
+
+    let lastNow = performance.now();
+    const stepArrow = (now: number) => {
+      const dt = Math.min(32, Math.max(4, now - lastNow));
+      lastNow = now;
+
+      const cur = arrowAngleRef.current;
+      const shortestDelta = ((targetArrowWorldDeg - cur + 540) % 360) - 180;
+
+      if (Math.abs(shortestDelta) <= 0.15) {
+        arrowAngleRef.current = targetArrowWorldDeg;
+        setArrowAngle(targetArrowWorldDeg);
+        arrowRafRef.current = null;
+        return;
       }
-      return bestIdx;
-    },
-    [products.length, stepAngle]
-  );
 
-  const animateRotationTo = useCallback(
-    (targetRot: number, targetIdx: number, durationMs: number) => {
-      cancelSpinAnimation();
-      const startRot = latestRotationRef.current;
-      const deltaRot = targetRot - startRot;
+      const next = cur + shortestDelta * Math.min(1, dt * 0.022);
+      arrowAngleRef.current = next;
+      setArrowAngle(next);
+      arrowRafRef.current = window.requestAnimationFrame(stepArrow);
+    };
 
-      if (prefersReducedMotion || Math.abs(deltaRot) < 0.05) {
-        latestRotationRef.current = targetRot;
-        setRotationDeg(targetRot);
+    arrowRafRef.current = window.requestAnimationFrame(stepArrow);
+    return () => {
+      if (arrowRafRef.current !== null) {
+        window.cancelAnimationFrame(arrowRafRef.current);
+        arrowRafRef.current = null;
+      }
+    };
+  }, [prefersReducedMotion, targetArrowWorldDeg]);
+
+  const animateWheelToAngle = useCallback(
+    (targetAngle: number, targetIdx: number, durationMs = 440) => {
+      cancelAnimation();
+      const startAngle = wheelAngleRef.current;
+      const diff = targetAngle - startAngle;
+
+      if (prefersReducedMotion || Math.abs(diff) < 0.05) {
+        wheelAngleRef.current = targetAngle;
+        setWheelAngle(targetAngle);
         setSelectedIndex(targetIdx);
         return;
       }
 
       const startTime = performance.now();
-      const stepFrame = (now: number) => {
-        const elapsed = now - startTime;
-        const t = Math.min(1, elapsed / durationMs);
-        // Smooth natural deceleration curve (easeOutQuart)
-        const eased = 1 - Math.pow(1 - t, 4);
-        const current = startRot + deltaRot * eased;
-
-        latestRotationRef.current = current;
-        setRotationDeg(current);
-        setSelectedIndex(computeNearestIndex(current));
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const eased = easeOutCubic(t);
+        const nextAngle = startAngle + diff * eased;
+        wheelAngleRef.current = nextAngle;
+        setWheelAngle(nextAngle);
+        setSelectedIndex(nearestIndexFromWheelAngle(nextAngle, products.length));
 
         if (t < 1) {
-          rafIdRef.current = window.requestAnimationFrame(stepFrame);
+          rafRef.current = window.requestAnimationFrame(tick);
         } else {
-          rafIdRef.current = null;
-          latestRotationRef.current = targetRot;
-          setRotationDeg(targetRot);
+          rafRef.current = null;
+          wheelAngleRef.current = targetAngle;
+          setWheelAngle(targetAngle);
           setSelectedIndex(targetIdx);
         }
       };
 
-      rafIdRef.current = window.requestAnimationFrame(stepFrame);
+      rafRef.current = window.requestAnimationFrame(tick);
     },
-    [cancelSpinAnimation, computeNearestIndex, prefersReducedMotion]
+    [cancelAnimation, prefersReducedMotion, products.length]
   );
 
-  const snapToNearest = useCallback(
-    (currentRot: number, velocityDegPerMs: number) => {
-      const clampedVel = Math.max(-1.6, Math.min(1.6, velocityDegPerMs));
-      const inertiaTravel = Math.max(-180, Math.min(180, clampedVel * 260));
-      const projectedRot = currentRot + inertiaTravel;
-      const nearestIdx = computeNearestIndex(projectedRot);
-      const targetBase = -nearestIdx * stepAngle;
-      const k = Math.round((projectedRot - targetBase) / 360);
-      const finalRot = targetBase + k * 360;
-      const distance = Math.abs(finalRot - currentRot);
-      const durationMs = Math.min(720, Math.max(320, 320 + distance * 1.9));
-      animateRotationTo(finalRot, nearestIdx, durationMs);
+  const rotateToIndex = useCallback(
+    (targetIdx: number) => {
+      const normalizedTarget = ((targetIdx % products.length) + products.length) % products.length;
+      const desiredMod = -normalizedTarget * stepDeg;
+      const current = wheelAngleRef.current;
+      let shortestDiff = normalizeDeg(desiredMod - current);
+      if (shortestDiff > 180) shortestDiff -= 360;
+      const targetAngle = current + shortestDiff;
+      animateWheelToAngle(targetAngle, normalizedTarget, 460);
     },
-    [animateRotationTo, computeNearestIndex, stepAngle]
-  );
-
-  const rotateToProductIndex = useCallback(
-    (idx: number) => {
-      const targetBase = -idx * stepAngle;
-      const currentRot = latestRotationRef.current;
-      const k = Math.round((currentRot - targetBase) / 360);
-      const nextRot = targetBase + k * 360;
-      const distance = Math.abs(nextRot - currentRot);
-      const durationMs = Math.min(620, Math.max(340, 300 + distance * 1.6));
-      animateRotationTo(nextRot, idx, durationMs);
-    },
-    [animateRotationTo, stepAngle]
+    [animateWheelToAngle, products.length, stepDeg]
   );
 
   const stepBy = useCallback(
-    (direction: -1 | 1) => {
-      const nextIdx = (selectedIndex + direction + products.length) % products.length;
-      rotateToProductIndex(nextIdx);
+    (delta: -1 | 1) => {
+      const nextIdx = (safeSelectedIndex + delta + products.length) % products.length;
+      const current = wheelAngleRef.current;
+      const snappedBase = Math.round(current / stepDeg) * stepDeg;
+      const targetAngle = snappedBase - delta * stepDeg;
+      animateWheelToAngle(targetAngle, nextIdx, 400);
     },
-    [products.length, rotateToProductIndex, selectedIndex]
+    [animateWheelToAngle, products.length, safeSelectedIndex, stepDeg]
   );
 
-  const getPointerAngle = (clientX: number, clientY: number) => {
-    const el = wheelRef.current;
+  const getPointerClockAngle = (clientX: number, clientY: number) => {
+    const el = dialContainerRef.current;
     if (!el) return 0;
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    return (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI;
+    const degFromRight = (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI;
+    return normalizeDeg(degFromRight + 90);
   };
 
+  const launchInertiaAndSnap = useCallback(
+    (initialVelocity: number) => {
+      cancelAnimation();
+
+      if (prefersReducedMotion) {
+        const snapStep = Math.round(wheelAngleRef.current / stepDeg) * stepDeg;
+        const snapIdx = nearestIndexFromWheelAngle(snapStep, products.length);
+        wheelAngleRef.current = snapStep;
+        setWheelAngle(snapStep);
+        setSelectedIndex(snapIdx);
+        return;
+      }
+
+      let vel = Math.max(-1.4, Math.min(1.4, initialVelocity));
+      let lastNow = performance.now();
+
+      const coastTick = (now: number) => {
+        const dt = Math.min(32, Math.max(4, now - lastNow));
+        lastNow = now;
+
+        vel *= Math.pow(0.925, dt / 16.67);
+        const nextAngle = wheelAngleRef.current + vel * dt;
+        wheelAngleRef.current = nextAngle;
+        setWheelAngle(nextAngle);
+        setSelectedIndex(nearestIndexFromWheelAngle(nextAngle, products.length));
+
+        if (Math.abs(vel) > 0.045) {
+          rafRef.current = window.requestAnimationFrame(coastTick);
+        } else {
+          rafRef.current = null;
+          const snapAngle = Math.round(nextAngle / stepDeg) * stepDeg;
+          const snapIdx = nearestIndexFromWheelAngle(snapAngle, products.length);
+          animateWheelToAngle(snapAngle, snapIdx, 300);
+        }
+      };
+
+      if (Math.abs(vel) > 0.05) {
+        rafRef.current = window.requestAnimationFrame(coastTick);
+      } else {
+        const snapAngle = Math.round(wheelAngleRef.current / stepDeg) * stepDeg;
+        const snapIdx = nearestIndexFromWheelAngle(snapAngle, products.length);
+        animateWheelToAngle(snapAngle, snapIdx, 280);
+      }
+    },
+    [animateWheelToAngle, cancelAnimation, prefersReducedMotion, products.length, stepDeg]
+  );
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button[data-hub-cta="true"]')) return;
-    cancelSpinAnimation();
-    const angle = getPointerAngle(e.clientX, e.clientY);
-    dragStateRef.current = {
+    if ((e.target as HTMLElement).closest('[data-dial-cta="true"]')) return;
+    cancelAnimation();
+    const angle = getPointerClockAngle(e.clientX, e.clientY);
+    dragRef.current = {
       active: true,
-      pointerId: e.pointerId,
-      captured: false,
+      moved: false,
       lastAngle: angle,
       lastTime: performance.now(),
       velocityDegPerMs: 0,
-      totalMovedDeg: 0,
+      totalTravelDeg: 0,
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag.active) return;
+    const d = dragRef.current;
+    if (!d.active) return;
 
     const now = performance.now();
-    const angle = getPointerAngle(e.clientX, e.clientY);
-    let delta = angle - drag.lastAngle;
+    const angle = getPointerClockAngle(e.clientX, e.clientY);
+    let delta = angle - d.lastAngle;
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
 
-    drag.totalMovedDeg += Math.abs(delta);
-    if (!drag.captured && drag.totalMovedDeg > 2.5) {
-      drag.captured = true;
+    const dt = Math.max(1, now - d.lastTime);
+    const instantVel = delta / dt;
+    d.velocityDegPerMs = d.velocityDegPerMs * 0.6 + instantVel * 0.4;
+    d.lastAngle = angle;
+    d.lastTime = now;
+    d.totalTravelDeg += Math.abs(delta);
+
+    if (!d.moved && d.totalTravelDeg > 5) {
+      d.moved = true;
       setIsDragging(true);
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
-        // Ignore capture failures on synthetic pointer events
+        // Ignore capture issues on synthetic pointer events
       }
     }
 
-    const dt = Math.max(8, now - drag.lastTime);
-    const instVel = Math.max(-2.2, Math.min(2.2, delta / dt));
-    drag.velocityDegPerMs = drag.velocityDegPerMs * 0.35 + instVel * 0.65;
-    drag.lastAngle = angle;
-    drag.lastTime = now;
-
-    if (drag.captured) {
-      const next = latestRotationRef.current + delta;
-      latestRotationRef.current = next;
-      setRotationDeg(next);
-      setSelectedIndex(computeNearestIndex(next));
+    if (d.moved) {
+      const nextAngle = wheelAngleRef.current + delta;
+      wheelAngleRef.current = nextAngle;
+      setWheelAngle(nextAngle);
+      setSelectedIndex(nearestIndexFromWheelAngle(nextAngle, products.length));
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag.active) return;
-
-    const wasCaptured = drag.captured;
-    const velocity = drag.velocityDegPerMs;
-    drag.active = false;
-    drag.captured = false;
-    drag.pointerId = null;
+    const d = dragRef.current;
+    if (!d.active) return;
+    const wasMoved = d.moved;
+    const releaseVel = d.velocityDegPerMs;
+    d.active = false;
+    d.moved = false;
     setIsDragging(false);
 
-    if (wasCaptured) {
+    if (wasMoved) {
+      lastDragEndedAtRef.current = performance.now();
       try {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
       } catch {
-        // Ignore release failures
+        // Ignore release errors
       }
-      snapToNearest(latestRotationRef.current, velocity);
+      launchInertiaAndSnap(releaseVel);
     }
   };
 
-  const activeAccentHex = '#A32035';
-  const safeSelectedIndex = Math.min(selectedIndex, Math.max(0, products.length - 1));
-  const activeProduct = products[safeSelectedIndex] ?? products[0];
+  const handleSpokeTap = (idx: number) => {
+    if (dragRef.current.moved || performance.now() - lastDragEndedAtRef.current < 140) return;
+    if (idx === safeSelectedIndex) {
+      onSelectProduct(products[idx]);
+    } else {
+      rotateToIndex(idx);
+    }
+  };
 
-  const handleSegmentClick = useCallback(
-    (e: React.MouseEvent, product: TakafulProduct, index: number) => {
-      e.stopPropagation();
-      if (dragStateRef.current.totalMovedDeg < 4) {
-        if (index === safeSelectedIndex) {
-          onSelectProduct(product);
-        } else {
-          rotateToProductIndex(index);
-        }
-      }
-    },
-    [onSelectProduct, rotateToProductIndex, safeSelectedIndex]
-  );
-
-  const handleWheelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowRight') {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
       stepBy(1);
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
       e.preventDefault();
       stepBy(-1);
     } else if (e.key === 'Enter' || e.key === ' ') {
-      if ((e.target as HTMLElement).closest('button')) return;
       e.preventDefault();
       onSelectProduct(activeProduct);
     }
   };
 
+  const pqftlAll = useMemo(
+    () => TAKAFUL_PRODUCTS.filter((p) => p.entity === 'family'),
+    []
+  );
+  const savingsCount = pqftlAll.filter((p) => p.category === 'savings-retirement').length;
+  const healthCount = pqftlAll.filter((p) => p.category === 'health-group').length;
+
+  const arcFontSize = products.length <= 3 ? 13.4 : products.length <= 6 ? 12.6 : 11.8;
+  const halfLabelSpan = products.length <= 3 ? stepDeg * 0.42 : stepDeg * 0.46;
+
   return (
     <section
-      aria-label="360 Degree Rotating Family Takaful Product Selector"
+      aria-label="Interactive 360-degree Pak-Qatar Green Family Takaful Product Dial"
       className="w-full min-w-0 flex flex-col items-center"
     >
-      {/* PQFTL Single-Line Category Navigation with Floating-Line Indicator */}
-      <div className="w-full flex justify-center mb-3.5">
+      {/* Category Filter Tabs */}
+      <div className="w-full flex justify-center mb-4">
         <PqFloatingCategoryBar
           centered
           ariaLabel="Family Takaful Plan Categories"
@@ -730,21 +632,21 @@ export const TakafulWheel: React.FC<TakafulWheelProps> = ({
           options={[
             {
               key: 'all',
-              label: 'All Family Plans',
+              label: `All Family Plans (${pqftlAll.length})`,
               activeTextClass: 'text-[#A32035]',
               hoverTextClass: 'hover:text-[#007A48]',
               accentColor: '#A32035',
             },
             {
               key: 'savings-retirement',
-              label: 'Savings & Retirement',
+              label: `Savings & Retirement (${savingsCount})`,
               activeTextClass: 'text-[#A32035]',
               hoverTextClass: 'hover:text-[#007A48]',
               accentColor: '#A32035',
             },
             {
               key: 'health-group',
-              label: 'Health & Group',
+              label: `Health & Group (${healthCount})`,
               activeTextClass: 'text-[#007A48]',
               hoverTextClass: 'hover:text-[#A32035]',
               accentColor: '#007A48',
@@ -753,269 +655,408 @@ export const TakafulWheel: React.FC<TakafulWheelProps> = ({
         />
       </div>
 
-      {/* Signature Centered #007A48 Circular Dial */}
-      <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.968, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: prefersReducedMotion ? 0.12 : 0.32, ease: PQ_EASE }}
-        className="w-full min-w-0 flex flex-col items-center py-1 will-change-transform"
+      {/* Helper Guidance & Tabular Plan Counter */}
+      <div className="w-full max-w-[492px] flex items-center justify-between gap-2 text-xs text-[#5C6066] mb-3 px-1">
+        <span>Drag to rotate 360° · Tap highlighted Burgundy plan for details</span>
+        <span className="tabular-nums font-bold text-[#1E2022]">
+          {safeSelectedIndex + 1} / {products.length}
+        </span>
+      </div>
+
+      {/* Overhead #007A48 Green Reference Dial with Burgundy (#A32035) Active Highlight & Center Man */}
+      <div
+        ref={dialContainerRef}
+        tabIndex={0}
+        role="slider"
+        aria-label="Pak-Qatar Family Takaful 360-degree Circular Dial"
+        aria-valuemin={1}
+        aria-valuemax={products.length}
+        aria-valuenow={safeSelectedIndex + 1}
+        aria-valuetext={activeProduct.name}
+        onKeyDown={handleKeyDown}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className={`relative w-full max-w-[364px] sm:max-w-[454px] lg:max-w-[496px] aspect-square rounded-full p-1.5 sm:p-2 bg-[#006139] shadow-[0_20px_46px_-14px_rgba(0,66,39,0.45)] touch-none select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A32035] ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
       >
-        <div className="w-full min-w-0 max-w-[440px] mx-auto flex flex-col items-center">
-          <div className="w-full flex items-center justify-between gap-2 text-[11px] sm:text-xs text-[#5C6066] mb-2 px-1">
-            <span className="truncate">Swipe to rotate or tap any plan</span>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={activeCategory}
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: {
-                    duration: prefersReducedMotion ? 0.1 : PQ_CATEGORY_ENTER_S,
-                    ease: PQ_EASE,
-                  },
-                }}
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0, transition: { duration: 0.08 } }
-                    : {
-                        opacity: 0,
-                        y: -3,
-                        transition: {
-                          duration: PQ_CATEGORY_EXIT_S,
-                          ease: PQ_CATEGORY_EXIT_EASE,
-                        },
-                      }
-                }
-                className="tabular-nums font-semibold text-[#1E2022] inline-block shrink-0"
-              >
-                {safeSelectedIndex + 1} / {products.length}
-              </motion.span>
-            </AnimatePresence>
-          </div>
+        <svg viewBox="0 0 440 440" className="relative z-10 w-full h-full overflow-visible">
+          <defs>
+            {/* Subtle Pak-Qatar Green (#007A48) Floor Gradient Matching Reference Composition */}
+            <radialGradient id={`${uid}-pq-green-floor`} cx="50%" cy="50%" r="52%">
+              <stop offset="0%" stopColor="#008E54" />
+              <stop offset="48%" stopColor="#007A48" />
+              <stop offset="88%" stopColor="#00643B" />
+              <stop offset="100%" stopColor="#005632" />
+            </radialGradient>
 
-          <div className="w-full pt-3 pb-1 px-2 sm:px-3">
-            <div
-              className="relative flex items-center justify-center w-full aspect-square mx-auto select-none"
-              style={{
-                maxWidth: 'min(100%, clamp(228px, min(56vh, calc(100vh - 265px)), 404px))',
-              }}
-            >
-              {/* Top Active Burgundy Pointer */}
-              <div
-                className="absolute -top-1.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center"
-                aria-hidden="true"
-              >
-                <div
-                  className="w-3.5 h-3.5 rotate-45 border-2 border-white shadow-[0_2px_8px_rgba(163,32,53,0.4)] transition-colors duration-300"
-                  style={{ backgroundColor: activeAccentHex }}
-                />
-              </div>
+            {/* Luminous Pearl-Gold Highlight Spotlight for Active Burgundy (#A32035) Product Name */}
+            <radialGradient id={`${uid}-active-highlight`} cx="50%" cy="50%" r="58%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+              <stop offset="62%" stopColor="#FFFBF0" stopOpacity="0.98" />
+              <stop offset="100%" stopColor="#FDF0CC" stopOpacity="0.98" />
+            </radialGradient>
 
-            {/* Steady Outer #007A48 Circular Frame Container inside Translucent Frosted Halo */}
-            <div
-              ref={wheelRef}
-              tabIndex={0}
-              onKeyDown={handleWheelKeyDown}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              className={`relative w-full h-full rounded-full touch-none overflow-hidden p-1.5 sm:p-2 bg-white/55 backdrop-blur-md border border-white/85 shadow-[0_14px_34px_-12px_rgba(0,122,72,0.26),inset_0_1px_0_rgba(255,255,255,0.92)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B335] ${
-                isDragging ? 'cursor-grabbing' : 'cursor-grab'
-              }`}
-              role="listbox"
-              aria-label="Rotating Pak-Qatar Family Takaful circular dial"
-            >
-            <div className="relative w-full h-full rounded-full overflow-hidden shadow-md bg-[#007A48]">
-              {/* Static Decorative Framing Rings & Subtle Fractal Lines — Remain Steady During Category Switch */}
-              <svg
-                viewBox="0 0 380 380"
-                className="absolute inset-0 w-full h-full pointer-events-none z-10"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="190"
-                  cy="190"
-                  r="182"
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.6"
-                  strokeOpacity="0.95"
-                />
-                <circle
-                  cx="190"
-                  cy="190"
-                  r="116"
-                  fill="#007A48"
-                  fillOpacity="0.45"
-                  stroke="#FFFFFF"
-                  strokeOpacity="0.28"
-                  strokeWidth="1.2"
-                />
-                <circle
-                  cx="190"
-                  cy="190"
-                  r="86"
-                  fill="none"
-                  stroke="#F5B335"
-                  strokeOpacity="0.18"
-                  strokeWidth="0.9"
-                  strokeDasharray="4 6"
-                />
-                {[0, 45, 90, 135].map((deg) => {
-                  const rad = (deg * Math.PI) / 180;
-                  return (
-                    <line
-                      key={deg}
-                      x1={190 + 86 * Math.cos(rad)}
-                      y1={190 + 86 * Math.sin(rad)}
-                      x2={190 + 116 * Math.cos(rad)}
-                      y2={190 + 116 * Math.sin(rad)}
-                      stroke="#FFFFFF"
-                      strokeOpacity="0.12"
-                      strokeWidth="0.9"
-                    />
-                  );
-                })}
-              </svg>
+            <filter id={`${uid}-outer-rim-glow`} x="-10%" y="-10%" width="120%" height="120%">
+              <feDropShadow dx="0" dy="0" stdDeviation="2.2" floodColor="#FFFFFF" floodOpacity="0.4" />
+            </filter>
 
-              {/* Rotating Ring Layer — Unfolds & Settles Smoothly Inside Steady Outer Dial Frame */}
-              <AnimatePresence mode="wait" custom={{ reduced: Boolean(prefersReducedMotion), dir: categoryDirection }} initial={false}>
-                <DialRingLayer
-                  key={activeCategory}
-                  categoryKey={activeCategory}
-                  categoryDirection={categoryDirection}
-                  products={products}
-                  selectedIndex={safeSelectedIndex}
-                  rotationDeg={rotationDeg}
-                  activeAccentHex={activeAccentHex}
-                  prefersReducedMotion={Boolean(prefersReducedMotion)}
-                  onSegmentClick={handleSegmentClick}
-                />
-              </AnimatePresence>
+            <filter id={`${uid}-label-shadow`} x="-15%" y="-15%" width="130%" height="130%">
+              <feDropShadow dx="0" dy="1" stdDeviation="1.1" floodColor="#002414" floodOpacity="0.58" />
+            </filter>
 
-              {/* Inner Central Hub — Portrait Stays Steady While Active Plan Label Flows Smoothly */}
-              <div className="absolute inset-[19.5%] z-20 rounded-full overflow-hidden flex flex-col items-center justify-center text-center px-[7%] py-[5%] pointer-events-none">
-                <div className="w-full flex items-center justify-center">
-                  <CentralManFigure />
-                </div>
+            <filter id={`${uid}-arrow-glow`} x="-35%" y="-35%" width="170%" height="170%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#001F12" floodOpacity="0.45" />
+            </filter>
 
-                <AnimatePresence mode="wait" custom={categoryDirection} initial={false}>
-                  <motion.div
-                    key={activeCategory}
-                    custom={categoryDirection}
-                    variants={{
-                      enter: (dir: number) =>
-                        prefersReducedMotion
-                          ? { opacity: 0 }
-                          : { opacity: 0, y: 6, x: dir * 6, scale: 0.96 },
-                      center: {
-                        opacity: 1,
-                        y: 0,
-                        x: 0,
-                        scale: 1,
-                        transition: {
-                          duration: prefersReducedMotion ? 0.1 : PQ_CATEGORY_ENTER_S,
-                          ease: PQ_EASE,
-                        },
-                      },
-                      exit: (dir: number) =>
-                        prefersReducedMotion
-                          ? { opacity: 0, transition: { duration: 0.08 } }
-                          : {
-                              opacity: 0,
-                              y: -4,
-                              x: -dir * 5,
-                              scale: 0.96,
-                              transition: {
-                                duration: PQ_CATEGORY_EXIT_S,
-                                ease: PQ_CATEGORY_EXIT_EASE,
-                              },
-                            },
-                    }}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    className="mt-0.5 w-full max-w-[92%] mx-auto"
-                  >
-                    <div className="text-[10.5px] min-[380px]:text-[11.5px] sm:text-[13px] font-bold text-white leading-[1.18] line-clamp-2">
-                      {activeProduct.name}
-                    </div>
-                    <button
-                      type="button"
-                      data-hub-cta="true"
-                      onClick={() => onSelectProduct(activeProduct)}
-                      className="pointer-events-auto mt-1.5 sm:mt-2 min-h-[26px] sm:min-h-[30px] px-3 sm:px-3.5 py-0.5 sm:py-1 rounded-full bg-white hover:bg-[#F5B335] text-[#A32035] hover:text-[#1E2022] text-[9.5px] sm:text-[10px] font-bold whitespace-nowrap transition-colors duration-200 shadow-xs"
-                    >
-                      Open Details
-                    </button>
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-            </div>
-          </div>
-          </div>
+            {/* Curved TextArc Paths for Every Rotating Sector */}
+            {products.map((product, idx) => {
+              const centerDeg = idx * stepDeg;
+              const worldDeg = normalizeDeg(centerDeg + wheelAngle);
+              const flipBottom = worldDeg > 95 && worldDeg < 265;
+              const lines = splitIntoBalancedLines(product.name, products.length);
+              const startDeg = centerDeg - halfLabelSpan;
+              const endDeg = centerDeg + halfLabelSpan;
 
-          {/* Accessible Step Controls */}
-          <div className="mt-4 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => stepBy(-1)}
-              aria-label="Rotate dial anticlockwise to previous product"
-              className="pq-card-interactive min-h-[44px] min-w-[44px] rounded-xl pq-glass-panel flex items-center justify-center text-[#1E2022] hover:border-[#A32035] hover:text-[#A32035] transition-colors duration-200"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={activeCategory}
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                  transition: {
-                    duration: prefersReducedMotion ? 0.1 : PQ_CATEGORY_ENTER_S,
-                    ease: PQ_EASE,
-                  },
-                }}
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0, transition: { duration: 0.08 } }
-                    : {
-                        opacity: 0,
-                        scale: 0.94,
-                        transition: {
-                          duration: PQ_CATEGORY_EXIT_S,
-                          ease: PQ_CATEGORY_EXIT_EASE,
-                        },
-                      }
-                }
-                className="flex items-center gap-1.5"
-                aria-hidden="true"
-              >
-                {products.map((p, idx) => (
-                  <span
-                    key={p.id}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      idx === safeSelectedIndex ? 'w-5 bg-[#A32035]' : 'w-1.5 bg-[#D1D5DB]'
-                    }`}
+              if (lines.length === 1) {
+                return (
+                  <path
+                    key={`${product.id}-arc-single`}
+                    id={`${uid}-arc-${idx}-0`}
+                    d={buildTextArcPath(CX, CY, flipBottom ? 182 : 176, startDeg, endDeg, flipBottom)}
                   />
-                ))}
-              </motion.div>
-            </AnimatePresence>
+                );
+              }
+
+              if (lines.length === 2) {
+                return (
+                  <React.Fragment key={`${product.id}-arcs-two`}>
+                    <path
+                      id={`${uid}-arc-${idx}-0`}
+                      d={buildTextArcPath(CX, CY, flipBottom ? 174 : 187, startDeg, endDeg, flipBottom)}
+                    />
+                    <path
+                      id={`${uid}-arc-${idx}-1`}
+                      d={buildTextArcPath(CX, CY, flipBottom ? 191 : 170, startDeg, endDeg, flipBottom)}
+                    />
+                  </React.Fragment>
+                );
+              }
+
+              return (
+                <React.Fragment key={`${product.id}-arcs-three`}>
+                  <path
+                    id={`${uid}-arc-${idx}-0`}
+                    d={buildTextArcPath(CX, CY, flipBottom ? 171 : 193, startDeg, endDeg, flipBottom)}
+                  />
+                  <path
+                    id={`${uid}-arc-${idx}-1`}
+                    d={buildTextArcPath(CX, CY, flipBottom ? 185.5 : 178, startDeg, endDeg, flipBottom)}
+                  />
+                  <path
+                    id={`${uid}-arc-${idx}-2`}
+                    d={buildTextArcPath(CX, CY, flipBottom ? 200 : 163, startDeg, endDeg, flipBottom)}
+                  />
+                </React.Fragment>
+              );
+            })}
+          </defs>
+
+          {/* Primary #007A48 Green Circular Dial Field */}
+          <circle cx={CX} cy={CY} r={R_DIAL} fill={`url(#${uid}-pq-green-floor)`} />
+
+          {/* Concentric Inner Circular Divisions Matching Attached Reference */}
+          <circle
+            cx={CX}
+            cy={CY}
+            r={R_WEDGE_INNER}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity="0.14"
+            strokeWidth="1"
+          />
+          <circle
+            cx={CX}
+            cy={CY}
+            r={104}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity="0.09"
+            strokeWidth="1"
+          />
+          <circle
+            cx={CX}
+            cy={CY}
+            r={68}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity="0.08"
+            strokeWidth="1"
+          />
+
+          {/* Rotating Circular Ring: Burgundy Active Sector, Divider Ticks & Curved White Names */}
+          <g transform={`rotate(${wheelAngle.toFixed(2)} ${CX} ${CY})`}>
+            {products.map((product, idx) => {
+              const centerDeg = idx * stepDeg;
+              const startDeg = centerDeg - stepDeg / 2;
+              const endDeg = centerDeg + stepDeg / 2;
+              const isSelected = idx === safeSelectedIndex;
+              const nextIsSelected = ((idx + 1) % products.length) === safeSelectedIndex;
+              const isDividerBright = isSelected || nextIsSelected;
+
+              const wedgePath = buildWedgePath(
+                CX,
+                CY,
+                R_WEDGE_INNER,
+                R_WEDGE_OUTER,
+                startDeg,
+                endDeg
+              );
+
+              const tickInner = polarToCartesian(CX, CY, R_TICK_INNER, endDeg);
+              const tickOuter = polarToCartesian(CX, CY, R_TICK_OUTER, endDeg);
+              const sepInner = polarToCartesian(CX, CY, R_WEDGE_INNER + 2, endDeg);
+              const sepOuter = polarToCartesian(CX, CY, R_TICK_INNER - 2, endDeg);
+
+              const activeRimArc = isSelected
+                ? buildTextArcPath(CX, CY, R_WHITE_RIM, startDeg + 1, endDeg - 1, false)
+                : '';
+
+              const activeInnerGoldArc = isSelected
+                ? buildTextArcPath(CX, CY, R_WEDGE_INNER + 1, startDeg + 1.5, endDeg - 1.5, false)
+                : '';
+
+              const lines = splitIntoBalancedLines(product.name, products.length);
+
+              return (
+                <g
+                  key={product.id}
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSpokeTap(idx);
+                  }}
+                  className="cursor-pointer group"
+                >
+                  {/* Radial Sector Hit Target & High-Contrast Active Highlight */}
+                  <path
+                    d={wedgePath}
+                    fill={
+                      isSelected
+                        ? `url(#${uid}-active-highlight)`
+                        : 'rgba(255, 255, 255, 0.001)'
+                    }
+                    stroke={isSelected ? '#F5B335' : 'none'}
+                    strokeWidth={isSelected ? 1.4 : 0}
+                    strokeOpacity={isSelected ? 0.85 : 0}
+                    className={
+                      isSelected ? '' : 'transition-colors duration-150 group-hover:fill-white/8'
+                    }
+                  />
+
+                  {/* Subtle Yellow (#F5B335) Inner Accent Arc on Selected Sector */}
+                  {isSelected && (
+                    <path
+                      d={activeInnerGoldArc}
+                      fill="none"
+                      stroke="#F5B335"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                    />
+                  )}
+
+                  {/* Burgundy (#A32035) Active Outer Rim Highlight Arc */}
+                  {isSelected && (
+                    <path
+                      d={activeRimArc}
+                      fill="none"
+                      stroke="#A32035"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                    />
+                  )}
+
+                  {/* Subtle Sector Boundary Hairline (Clear of All Product Labels) */}
+                  <line
+                    x1={sepInner.x}
+                    y1={sepInner.y}
+                    x2={sepOuter.x}
+                    y2={sepOuter.y}
+                    stroke={isDividerBright ? '#F5B335' : '#FFFFFF'}
+                    strokeOpacity={isDividerBright ? 0.55 : 0.16}
+                    strokeWidth={isDividerBright ? 1.4 : 1}
+                    strokeLinecap="round"
+                  />
+
+                  {/* Crisp Divider Tick Mark Around Outer Ring */}
+                  <line
+                    x1={tickInner.x}
+                    y1={tickInner.y}
+                    x2={tickOuter.x}
+                    y2={tickOuter.y}
+                    stroke={isDividerBright ? '#F5B335' : '#FFFFFF'}
+                    strokeOpacity={isDividerBright ? 1 : 0.58}
+                    strokeWidth={isDividerBright ? 2.6 : 1.7}
+                    strokeLinecap="round"
+                  />
+
+                  {/* Curved Gill Sans Product Name Following Circular Ring */}
+                  {lines.map((line, lineIdx) => (
+                    <text
+                      key={lineIdx}
+                      fill={isSelected ? '#A32035' : '#FFFFFF'}
+                      fillOpacity={1}
+                      fontSize={
+                        isSelected
+                          ? lines.length === 1
+                            ? arcFontSize + 0.9
+                            : arcFontSize + 0.5
+                          : lines.length === 1
+                          ? arcFontSize + 0.4
+                          : arcFontSize
+                      }
+                      fontWeight={isSelected ? 600 : 500}
+                      filter={isSelected ? undefined : `url(#${uid}-label-shadow)`}
+                      style={{
+                        fontFamily:
+                          '"Gill Sans", "Gill Sans MT", "Cabin", -apple-system, BlinkMacSystemFont, sans-serif',
+                        letterSpacing: '0.012em',
+                      }}
+                    >
+                      <textPath
+                        href={`#${uid}-arc-${idx}-${lineIdx}`}
+                        startOffset="50%"
+                        textAnchor="middle"
+                      >
+                        {line}
+                      </textPath>
+                    </text>
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Clean Outer White Circular Border */}
+          <circle
+            cx={CX}
+            cy={CY}
+            r={R_WHITE_RIM}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="2.6"
+            strokeOpacity="0.92"
+            filter={`url(#${uid}-outer-rim-glow)`}
+            className="pointer-events-none"
+          />
+
+          {/* Stationary Photographic Man From Reference Image Centered in Upper-Mid Inner Circle */}
+          {greenFigureUrl && (
+            <image
+              href={greenFigureUrl}
+              x={CX - 80}
+              y={CY - 102}
+              width="160"
+              height="160"
+              preserveAspectRatio="xMidYMid meet"
+              className="pointer-events-none"
+            />
+          )}
+
+          {/* Smoothly Animated Burgundy (#A32035) & Yellow (#F5B335) Directional Arrow Tracking Active Product */}
+          <g
+            transform={`rotate(${arrowAngle.toFixed(2)} ${CX} ${CY})`}
+            filter={`url(#${uid}-arrow-glow)`}
+            className="pointer-events-none"
+          >
+            <line
+              x1={CX}
+              y1={CY - 106}
+              x2={CX}
+              y2={CY - 122}
+              stroke="#F5B335"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M ${CX} ${CY - 140} L ${CX + 9.5} ${CY - 120} L ${CX} ${CY - 124.5} L ${CX - 9.5} ${CY - 120} Z`}
+              fill="#A32035"
+              stroke="#F5B335"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+          </g>
+        </svg>
+
+        {/* Compact Integrated Product Box Inside the Circular Dial (Below Center Man) */}
+        <div className="pointer-events-none absolute inset-x-0 top-[56.5%] flex justify-center z-20 px-3">
+          <div
+            data-dial-cta="true"
+            aria-live="polite"
+            className="pointer-events-auto w-full max-w-[162px] sm:max-w-[196px] rounded-xl bg-white/92 backdrop-blur-md border-[1.5px] border-[#007A48]/80 shadow-[0_8px_22px_-6px_rgba(0,42,24,0.48)] px-2.5 py-2 sm:px-3 sm:py-2.5 text-center"
+          >
+            <div className="text-[10.5px] sm:text-xs font-bold text-[#1E2022] leading-tight text-balance line-clamp-2">
+              {activeProduct.name}
+            </div>
             <button
               type="button"
-              onClick={() => stepBy(1)}
-              aria-label="Rotate dial clockwise to next product"
-              className="pq-card-interactive min-h-[44px] min-w-[44px] rounded-xl pq-glass-panel flex items-center justify-center text-[#1E2022] hover:border-[#A32035] hover:text-[#A32035] transition-colors duration-200"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectProduct(activeProduct);
+              }}
+              aria-label={`Open details for ${activeProduct.name}`}
+              className="mt-1.5 min-h-[28px] sm:min-h-[32px] px-3 rounded-full bg-[#A32035] hover:opacity-95 text-white text-[10px] sm:text-[11px] font-semibold inline-flex items-center justify-center gap-1 shadow-xs transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5B335]"
             >
-              <ChevronRight className="w-4 h-4" />
+              <span>Open Details</span>
+              <ArrowRight className="w-3 h-3" />
             </button>
           </div>
         </div>
-      </motion.div>
+      </div>
+
+      {/* Previous / Next Navigation Controls & Burgundy Active Dot Track */}
+      <div className="mt-5 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => stepBy(-1)}
+          aria-label="Rotate dial anticlockwise to previous plan"
+          className="pq-card-interactive min-h-[44px] min-w-[44px] rounded-xl pq-glass-panel flex items-center justify-center text-[#1E2022] hover:border-[#007A48] hover:text-[#007A48] transition-colors"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <div className="flex items-center gap-1.5" aria-hidden="true">
+          {products.map((p, idx) => {
+            const isDotActive = idx === safeSelectedIndex;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                tabIndex={-1}
+                onClick={() => rotateToIndex(idx)}
+                aria-label={p.name}
+                className={`h-2 rounded-full transition-all duration-300 ${
+                  isDotActive
+                    ? 'w-6 bg-[#A32035]'
+                    : 'w-2 bg-[#007A48]/30 hover:bg-[#007A48]/60'
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => stepBy(1)}
+          aria-label="Rotate dial clockwise to next plan"
+          className="pq-card-interactive min-h-[44px] min-w-[44px] rounded-xl pq-glass-panel flex items-center justify-center text-[#1E2022] hover:border-[#007A48] hover:text-[#007A48] transition-colors"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
     </section>
   );
 };

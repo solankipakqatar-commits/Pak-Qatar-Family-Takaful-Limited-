@@ -105,16 +105,13 @@ export const GuestProductsScreen: React.FC<GuestProductsScreenProps> = ({
         transition={{ duration: prefersReduced ? 0.12 : 0.34, ease: PQ_EASE }}
         className="rounded-3xl pq-glass-emerald pq-fractal-facets p-4 sm:p-7 will-change-transform"
       >
-        <div className="mb-5">
+        <div className="mb-3">
           <div className="text-xs font-semibold text-[#007A48]">
             Pak-Qatar Family Takaful Limited (PQFTL)
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#A32035] mt-1">
-            Family Takaful Products &amp; 360° Selector
+            Family Takaful Products
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#5C6066] leading-relaxed max-w-2xl">
-            Rotate or swipe the dial, filter by category, and tap any highlighted PQFTL plan to explore Shariah-compliant savings, child education, retirement, Elaaj health, and corporate group solutions.
-          </p>
         </div>
 
         <TakafulWheel

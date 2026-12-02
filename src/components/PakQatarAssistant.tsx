@@ -319,7 +319,7 @@ function getSafeBounds(hasBottomNav: boolean) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const isMobileNav = hasBottomNav && vw < 1024;
-  const bottomReserve = isMobileNav ? 72 : FLOAT_EDGE_MARGIN;
+  const bottomReserve = isMobileNav ? 82 : FLOAT_EDGE_MARGIN;
   const minX = FLOAT_EDGE_MARGIN;
   const maxX = Math.max(minX, vw - FLOAT_BTN_SIZE - FLOAT_EDGE_MARGIN);
   const minY = FLOAT_EDGE_MARGIN;
@@ -510,6 +510,12 @@ export const PakQatarAssistant: React.FC<PakQatarAssistantProps> = ({
       });
     }
   }, [messages, isSending, open, prefersReducedMotion]);
+
+  useEffect(() => {
+    if (!visible) {
+      setOpen(false);
+    }
+  }, [visible]);
 
   useEffect(() => {
     return () => {
