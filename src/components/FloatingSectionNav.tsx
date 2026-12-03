@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Calculator, HelpCircle, Home, PhoneCall } from 'lucide-react';
+import { Calculator, HelpCircle, Home, PhoneCall } from './Pq3dIcons';
 import { LanguageCode } from '../types/pqfs';
 import { PQ_EASE } from './MotionPrimitives';
 

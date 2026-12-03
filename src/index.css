@@ -312,6 +312,11 @@ button:not([data-no-press="true"]):not(:disabled):active {
   will-change: transform;
 }
 
+/* Unified 3D sculpted icon ambient elevation */
+.pq-3d-icon {
+  filter: drop-shadow(0 1.4px 1.6px rgba(20, 24, 28, 0.22));
+}
+
 /* Tactile PQFS Financial Planner Sliders */
 .pq-range {
   -webkit-appearance: none;

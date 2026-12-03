@@ -6,13 +6,14 @@ import {
   Home,
   LayoutGrid,
   LogIn,
+  LogOut,
   Menu,
   PhoneCall,
   ShieldCheck,
   Sparkles,
   Users,
   X,
-} from 'lucide-react';
+} from './components/Pq3dIcons';
 import {
   AppNotification,
   AuthScreen,
@@ -45,6 +46,7 @@ import {
   LaunchOpeningScreen,
   NavigationLoadingOverlay,
   PakQatarLogo,
+  ReferenceIntroVideoScreen,
   SplashScreen,
 } from './components/BrandAssets';
 import {
@@ -98,10 +100,64 @@ const NAV_ITEMS: {
   { id: 'more', label: 'More', urLabel: 'مزید', icon: LayoutGrid },
 ];
 
+interface CustomerRouteSnapshot {
+  activeTab: NavTab;
+  protectionSubTab: ProtectionSubTab;
+  moreSubSection: MoreSubSection;
+  familyMode: 'family' | 'elaaj';
+  selectedProduct: TakafulProduct | null;
+  applyingProduct: TakafulProduct | null;
+  activePayTarget: ContributionPayment | null;
+  claimSubmitOpen: boolean;
+}
+
+function isSameCustomerRoute(a: CustomerRouteSnapshot, b: CustomerRouteSnapshot): boolean {
+  return (
+    a.activeTab === b.activeTab &&
+    a.protectionSubTab === b.protectionSubTab &&
+    a.moreSubSection === b.moreSubSection &&
+    a.familyMode === b.familyMode &&
+    (a.selectedProduct?.id ?? null) === (b.selectedProduct?.id ?? null) &&
+    (a.applyingProduct?.id ?? null) === (b.applyingProduct?.id ?? null) &&
+    (a.activePayTarget?.id ?? null) === (b.activePayTarget?.id ?? null) &&
+    a.claimSubmitOpen === b.claimSubmitOpen
+  );
+}
+
+function getCustomerRouteLabel(snap?: CustomerRouteSnapshot): string {
+  if (!snap) return 'Back to Dashboard';
+  if (snap.applyingProduct) return 'Back to Application';
+  if (snap.selectedProduct) return `Back to ${snap.selectedProduct.name}`;
+  if (snap.activeTab === 'home') return 'Back to Dashboard';
+  if (snap.activeTab === 'protection') {
+    if (snap.protectionSubTab === 'certificates') return 'Back to Certificates';
+    if (snap.protectionSubTab === 'investments') return 'Back to Investments';
+    return 'Back to Protection';
+  }
+  if (snap.activeTab === 'claims') {
+    return snap.claimSubmitOpen ? 'Back to Claim Submission' : 'Back to Claims';
+  }
+  if (snap.activeTab === 'payments') {
+    return snap.activePayTarget ? 'Back to Payment Review' : 'Back to Payments';
+  }
+  if (snap.activeTab === 'family') {
+    return snap.familyMode === 'elaaj' ? 'Back to Elaaj Health' : 'Back to My Family';
+  }
+  if (snap.activeTab === 'more') {
+    if (snap.moreSubSection === 'shariah') return 'Back to Shariah Centre';
+    if (snap.moreSubSection === 'support') return 'Back to Support';
+    if (snap.moreSubSection === 'services') return 'Back to Services Map';
+    return 'Back to More';
+  }
+  return 'Back to Dashboard';
+}
+
 function AppContent() {
   const { direction, triggerTransition } = useScreenTransition();
-  const [screen, setScreen] = useState<AuthScreen>('splash');
+  const [screen, setScreen] = useState<AuthScreen>('intro-video');
   const [guestIntroActive, setGuestIntroActive] = useState(false);
+  const [loginIntroActive, setLoginIntroActive] = useState(false);
+  const [logoutIntroActive, setLogoutIntroActive] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -113,6 +169,8 @@ function AppContent() {
   const [navLoading, setNavLoading] = useState(false);
   const transitionTimerRef = useRef<number | null>(null);
   const guestIntroExitTimerRef = useRef<number | null>(null);
+  const loginIntroExitTimerRef = useRef<number | null>(null);
+  const logoutIntroExitTimerRef = useRef<number | null>(null);
   const transitionInFlightRef = useRef(false);
 
   // Domain states
@@ -140,6 +198,9 @@ function AppContent() {
   const [notifications, setNotifications] = useState<AppNotification[]>(DEMO_NOTIFICATIONS);
 
   const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [assistantSessionKey, setAssistantSessionKey] = useState(0);
+  const [custHistory, setCustHistory] = useState<CustomerRouteSnapshot[]>([]);
   const [guestSection, setGuestSection] = useState<GuestHomeSection>('overview');
   const [guestApplySeed, setGuestApplySeed] = useState<GuestApplySeed | null>(null);
   const [guestMenuOpen, setGuestMenuOpen] = useState(false);
@@ -152,6 +213,12 @@ function AppContent() {
       }
       if (guestIntroExitTimerRef.current !== null) {
         window.clearTimeout(guestIntroExitTimerRef.current);
+      }
+      if (loginIntroExitTimerRef.current !== null) {
+        window.clearTimeout(loginIntroExitTimerRef.current);
+      }
+      if (logoutIntroExitTimerRef.current !== null) {
+        window.clearTimeout(logoutIntroExitTimerRef.current);
       }
     };
   }, []);
@@ -171,6 +238,47 @@ function AppContent() {
     guestIntroExitTimerRef.current = window.setTimeout(() => {
       guestIntroExitTimerRef.current = null;
       setGuestIntroActive(false);
+    }, 32);
+  }, []);
+
+  const handleLoginIntroComplete = useCallback(() => {
+    setIsAuthenticated(true);
+    setCustHistory([]);
+    setLogoutConfirmOpen(false);
+    setScreen('app');
+    if (pendingAppAfterAuth) {
+      setApplyingProduct(pendingAppAfterAuth);
+      setSelectedProduct(null);
+      setPendingAppAfterAuth(null);
+      setActiveTab('protection');
+    } else {
+      setActiveTab('home');
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    if (loginIntroExitTimerRef.current !== null) {
+      window.clearTimeout(loginIntroExitTimerRef.current);
+    }
+    loginIntroExitTimerRef.current = window.setTimeout(() => {
+      loginIntroExitTimerRef.current = null;
+      setLoginIntroActive(false);
+    }, 32);
+  }, [pendingAppAfterAuth]);
+
+  const handleLogoutIntroComplete = useCallback(() => {
+    setIsAuthenticated(false);
+    setActiveTab('home');
+    setScreen('welcome');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    if (logoutIntroExitTimerRef.current !== null) {
+      window.clearTimeout(logoutIntroExitTimerRef.current);
+    }
+    logoutIntroExitTimerRef.current = window.setTimeout(() => {
+      logoutIntroExitTimerRef.current = null;
+      setLogoutIntroActive(false);
     }, 32);
   }, []);
 
@@ -202,7 +310,122 @@ function AppContent() {
     });
   }, []);
 
+  const getCurrentCustomerSnapshot = (): CustomerRouteSnapshot => ({
+    activeTab,
+    protectionSubTab,
+    moreSubSection,
+    familyMode,
+    selectedProduct,
+    applyingProduct,
+    activePayTarget,
+    claimSubmitOpen,
+  });
+
+  const pushCustomerHistory = () => {
+    if (!isAuthenticated) return;
+    const snap = getCurrentCustomerSnapshot();
+    setCustHistory((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && isSameCustomerRoute(top, snap)) return prev;
+      const next = [...prev, snap];
+      return next.length > 16 ? next.slice(next.length - 16) : next;
+    });
+  };
+
+  const custBackLabel = getCustomerRouteLabel(custHistory[custHistory.length - 1]);
+
+  const handleCustomerBack = () => {
+    if (!isAuthenticated) return;
+    const prevSnap = custHistory[custHistory.length - 1];
+    navigateWithLines(() => {
+      setSelectedCertModal(null);
+      if (prevSnap) {
+        setCustHistory((prev) => prev.slice(0, -1));
+        setActiveTab(prevSnap.activeTab);
+        setProtectionSubTab(prevSnap.protectionSubTab);
+        setMoreSubSection(prevSnap.moreSubSection);
+        setFamilyMode(prevSnap.familyMode);
+        setSelectedProduct(prevSnap.selectedProduct);
+        setApplyingProduct(prevSnap.applyingProduct);
+        setActivePayTarget(prevSnap.activePayTarget);
+        setClaimSubmitOpen(prevSnap.claimSubmitOpen);
+      } else {
+        setCustHistory([]);
+        setActiveTab('home');
+        setProtectionSubTab('explore');
+        setMoreSubSection('hub');
+        setSelectedProduct(null);
+        setApplyingProduct(null);
+        setActivePayTarget(null);
+        setClaimSubmitOpen(false);
+      }
+      setScreen('app');
+    }, 'back');
+  };
+
+  const executeConfirmedLogout = () => {
+    if (
+      logoutIntroActive ||
+      loginIntroActive ||
+      guestIntroActive ||
+      transitionInFlightRef.current ||
+      transitionTimerRef.current !== null
+    ) {
+      return;
+    }
+    transitionInFlightRef.current = true;
+    const tokenToRevoke = authToken;
+
+    const finalizeLogoutAndPlayIntro = () => {
+      setLogoutConfirmOpen(false);
+      setIsAuthenticated(false);
+      setAuthToken(null);
+      setPendingAppAfterAuth(null);
+      setSelectedProduct(null);
+      setApplyingProduct(null);
+      setSelectedCertModal(null);
+      setActivePayTarget(null);
+      setClaimSubmitOpen(false);
+      setMoreSubSection('hub');
+      setFamilyMode('family');
+      setCustHistory([]);
+      setMaskSensitive(false);
+      setAssistantSessionKey((k) => k + 1);
+      setActiveTab('home');
+      setScreen('welcome');
+      void ensureLoadingAssetsReady().then(() => {
+        transitionInFlightRef.current = false;
+        setLogoutIntroActive(true);
+      });
+    };
+
+    if (tokenToRevoke) {
+      void fetch('/api/auth/demo-session', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${tokenToRevoke}` },
+      })
+        .then((res) => {
+          if (res.ok || res.status === 401 || res.status === 403 || res.status === 404) {
+            finalizeLogoutAndPlayIntro();
+            return;
+          }
+          throw new Error('LOGOUT_FAILED');
+        })
+        .catch((err: unknown) => {
+          if (err instanceof Error && err.message === 'LOGOUT_FAILED') {
+            transitionInFlightRef.current = false;
+            setLogoutConfirmOpen(false);
+            return;
+          }
+          finalizeLogoutAndPlayIntro();
+        });
+    } else {
+      finalizeLogoutAndPlayIntro();
+    }
+  };
+
   const handleOpenProduct = (product: TakafulProduct) => {
+    if (isAuthenticated) pushCustomerHistory();
     navigateWithLines(() => {
       setSelectedProduct(product);
       setApplyingProduct(null);
@@ -234,6 +457,7 @@ function AppContent() {
       handleGuestStartApplication(product);
       return;
     }
+    pushCustomerHistory();
     navigateWithLines(() => {
       setApplyingProduct(product);
       setSelectedProduct(null);
@@ -241,33 +465,54 @@ function AppContent() {
   };
 
   const completeAuthIntoApp = () => {
+    if (
+      loginIntroActive ||
+      logoutIntroActive ||
+      guestIntroActive ||
+      transitionInFlightRef.current ||
+      transitionTimerRef.current !== null
+    ) {
+      return;
+    }
+    transitionInFlightRef.current = true;
+
     void fetch('/api/auth/demo-session', { method: 'POST' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { token?: string } | null) => {
+      .then((res) => {
+        if (res.ok) {
+          return res.json() as Promise<{ token?: string }>;
+        }
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('AUTH_REJECTED');
+        }
+        return null;
+      })
+      .then((data) => {
         if (data?.token) {
           setAuthToken(data.token);
         }
+        return ensureLoadingAssetsReady();
       })
-      .catch(() => {
+      .then(() => {
+        transitionInFlightRef.current = false;
+        setLoginIntroActive(true);
+      })
+      .catch((err: unknown) => {
+        transitionInFlightRef.current = false;
+        if (err instanceof Error && err.message === 'AUTH_REJECTED') {
+          return;
+        }
         // Fallback safely if server session route is offline
+        void ensureLoadingAssetsReady().then(() => {
+          setLoginIntroActive(true);
+        });
       });
-
-    navigateWithLoader(() => {
-      setIsAuthenticated(true);
-      setScreen('app');
-      if (pendingAppAfterAuth) {
-        setApplyingProduct(pendingAppAfterAuth);
-        setSelectedProduct(null);
-        setPendingAppAfterAuth(null);
-        setActiveTab('protection');
-      } else {
-        setActiveTab('home');
-      }
-    });
   };
 
   const handleAssistantNavigation = (action: AssistantNavigationAction) => {
     if (action === 'none') return;
+    if (isAuthenticated && action !== 'login') {
+      pushCustomerHistory();
+    }
     navigateWithLines(() => {
       setSelectedProduct(null);
       setApplyingProduct(null);
@@ -376,6 +621,14 @@ function AppContent() {
     const navDir: TransitionDirection =
       tab === activeTab ? 'back' : nextIdx >= prevIdx ? 'forward' : 'back';
 
+    if (isAuthenticated) {
+      if (tab === 'home') {
+        setCustHistory([]);
+      } else {
+        pushCustomerHistory();
+      }
+    }
+
     navigateWithLines(() => {
       setActiveTab(tab);
       setSelectedProduct(null);
@@ -397,6 +650,7 @@ function AppContent() {
     ) {
       return;
     }
+    if (isAuthenticated) pushCustomerHistory();
     navigateWithLines(() => {
       setSelectedProduct(null);
       setApplyingProduct(null);
@@ -415,6 +669,7 @@ function AppContent() {
     ) {
       return;
     }
+    if (isAuthenticated) pushCustomerHistory();
     navigateWithLines(() => {
       setSelectedProduct(null);
       setApplyingProduct(null);
@@ -424,6 +679,14 @@ function AppContent() {
   };
 
   const renderScreen = () => {
+    if (screen === 'intro-video') {
+      return (
+        <ReferenceIntroVideoScreen
+          onNext={() => navigateWithLines(() => setScreen('welcome'), 'forward')}
+        />
+      );
+    }
+
     if (screen === 'splash') {
       return <LaunchOpeningScreen onComplete={() => setScreen('welcome')} />;
     }
@@ -436,6 +699,8 @@ function AppContent() {
           onExploreGuest={() => {
             if (
               guestIntroActive ||
+              loginIntroActive ||
+              logoutIntroActive ||
               transitionInFlightRef.current ||
               transitionTimerRef.current !== null
             ) {
@@ -514,10 +779,20 @@ function AppContent() {
 
             <div className="mt-5 px-3 py-2.5 rounded-2xl pq-glass-emerald text-xs">
               {isAuthenticated ? (
-                <div>
-                  <div className="font-semibold text-[#007A48]">Customer Mode (Demo)</div>
-                  <div className="font-bold text-[#1E2022] mt-0.5">{DEMO_CUSTOMER.fullName}</div>
-                  <div className="text-[11px] text-[#5C6066]">{DEMO_CUSTOMER.customerId}</div>
+                <div className="space-y-2.5">
+                  <div>
+                    <div className="font-semibold text-[#007A48]">Customer Mode (Demo)</div>
+                    <div className="font-bold text-[#1E2022] mt-0.5">{DEMO_CUSTOMER.fullName}</div>
+                    <div className="text-[11px] text-[#5C6066]">{DEMO_CUSTOMER.customerId}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLogoutConfirmOpen(true)}
+                    className="w-full min-h-[36px] px-3 rounded-xl bg-white/80 hover:bg-[#F9EBED] border border-[#A32035]/25 hover:border-[#A32035]/60 text-[#A32035] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Logout</span>
+                  </button>
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-2">
@@ -609,14 +884,25 @@ function AppContent() {
             ) : (
               <>
                 <PakQatarLogo variant="compact" />
-                <button
-                  type="button"
-                  onClick={openSupportFromAnywhere}
-                  aria-label="Customer Support"
-                  className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-[#5C6066] hover:text-[#A32035]"
-                >
-                  <PhoneCall className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={openSupportFromAnywhere}
+                    aria-label="Customer Support"
+                    className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#5C6066] hover:text-[#A32035] hover:bg-white/60 transition-colors"
+                  >
+                    <PhoneCall className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLogoutConfirmOpen(true)}
+                    aria-label="Logout"
+                    className="min-h-[36px] px-2.5 rounded-xl bg-white/80 hover:bg-[#F9EBED] border border-[#A32035]/30 text-[#A32035] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
+                  >
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <span>Logout</span>
+                  </button>
+                </div>
               </>
             )}
           </header>
@@ -635,13 +921,21 @@ function AppContent() {
                 <ProductApplicationFlow
                   product={applyingProduct}
                   isAuthenticated={isAuthenticated}
-                  onBack={() => navigateWithLines(() => setApplyingProduct(null), 'back')}
+                  onBack={() =>
+                    isAuthenticated
+                      ? handleCustomerBack()
+                      : navigateWithLines(() => setApplyingProduct(null), 'back')
+                  }
                   onSubmitted={() => {}}
                 />
               ) : selectedProduct ? (
                 <ProductDetailView
                   product={selectedProduct}
-                  onBack={() => navigateWithLines(() => setSelectedProduct(null), 'back')}
+                  onBack={() =>
+                    isAuthenticated
+                      ? handleCustomerBack()
+                      : navigateWithLines(() => setSelectedProduct(null), 'back')
+                  }
                   onApplyNow={handleApplyNow}
                   onOpenShariah={openShariahFromAnywhere}
                 />
@@ -683,6 +977,7 @@ function AppContent() {
                         }
                         onNavigateTab={(tab) => {
                           if (tab === 'protection') {
+                            pushCustomerHistory();
                             navigateWithLines(() => {
                               setProtectionSubTab('explore');
                               setSelectedProduct(null);
@@ -693,42 +988,47 @@ function AppContent() {
                           }
                           handleTabSelect(tab);
                         }}
-                        onOpenCertificatesList={() =>
+                        onOpenCertificatesList={() => {
+                          pushCustomerHistory();
                           navigateWithLines(() => {
                             setProtectionSubTab('certificates');
                             setSelectedProduct(null);
                             setApplyingProduct(null);
                             setActiveTab('protection');
-                          }, 'forward')
-                        }
-                        onOpenInvestments={() =>
+                          }, 'forward');
+                        }}
+                        onOpenInvestments={() => {
+                          pushCustomerHistory();
                           navigateWithLines(() => {
                             setProtectionSubTab('investments');
                             setSelectedProduct(null);
                             setApplyingProduct(null);
                             setActiveTab('protection');
-                          }, 'forward')
-                        }
+                          }, 'forward');
+                        }}
                         onOpenSupport={openSupportFromAnywhere}
-                        onPayDue={(pay) =>
+                        onPayDue={(pay) => {
+                          pushCustomerHistory();
                           navigateWithLines(() => {
                             setActivePayTarget(pay);
                             setActiveTab('payments');
-                          }, 'forward')
-                        }
-                        onOpenCertificate={(cert) =>
+                          }, 'forward');
+                        }}
+                        onOpenCertificate={(cert) => {
+                          pushCustomerHistory();
                           navigateWithLines(() => {
                             setActiveTab('protection');
                             setProtectionSubTab('certificates');
                             setSelectedCertModal(cert);
-                          }, 'forward')
-                        }
-                        onOpenElaajCard={() =>
+                          }, 'forward');
+                        }}
+                        onOpenElaajCard={() => {
+                          pushCustomerHistory();
                           navigateWithLines(() => {
                             setFamilyMode('elaaj');
                             setActiveTab('family');
-                          }, 'forward')
-                        }
+                          }, 'forward');
+                        }}
                       />
                     ))}
 
@@ -739,6 +1039,7 @@ function AppContent() {
                       subTab={protectionSubTab}
                       onSubTabChange={(nextTab) => {
                         if (nextTab === protectionSubTab) return;
+                        if (isAuthenticated) pushCustomerHistory();
                         const order: ProtectionSubTab[] = ['explore', 'certificates', 'investments'];
                         const nextDir =
                           order.indexOf(nextTab) >= order.indexOf(protectionSubTab)
@@ -757,6 +1058,8 @@ function AppContent() {
                       }
                       selectedCertModal={selectedCertModal}
                       onSelectCertModal={setSelectedCertModal}
+                      onBack={isAuthenticated ? handleCustomerBack : undefined}
+                      backLabel={custBackLabel}
                     />
                   )}
 
@@ -779,6 +1082,8 @@ function AppContent() {
                         navigateWithLines(() => setScreen('login'), 'forward')
                       }
                       onOpenSupport={openSupportFromAnywhere}
+                      onBack={isAuthenticated ? handleCustomerBack : undefined}
+                      backLabel={custBackLabel}
                     />
                   )}
 
@@ -799,6 +1104,8 @@ function AppContent() {
                       onRequireLogin={() =>
                         navigateWithLines(() => setScreen('login'), 'forward')
                       }
+                      onBack={isAuthenticated ? handleCustomerBack : undefined}
+                      backLabel={custBackLabel}
                     />
                   )}
 
@@ -810,6 +1117,7 @@ function AppContent() {
                       mode={familyMode}
                       onModeChange={(nextMode) => {
                         if (nextMode === familyMode) return;
+                        if (isAuthenticated) pushCustomerHistory();
                         navigateWithLines(
                           () => setFamilyMode(nextMode),
                           nextMode === 'elaaj' ? 'forward' : 'back'
@@ -820,12 +1128,15 @@ function AppContent() {
                       onRequireLogin={() =>
                         navigateWithLines(() => setScreen('login'), 'forward')
                       }
-                      onGoToClaims={() =>
+                      onGoToClaims={() => {
+                        pushCustomerHistory();
                         navigateWithLines(() => {
                           setClaimSubmitOpen(true);
                           setActiveTab('claims');
-                        }, 'forward')
-                      }
+                        }, 'forward');
+                      }}
+                      onBack={isAuthenticated ? handleCustomerBack : undefined}
+                      backLabel={custBackLabel}
                     />
                   )}
 
@@ -835,6 +1146,7 @@ function AppContent() {
                       subSection={moreSubSection}
                       onSubSectionChange={(nextSub) => {
                         if (nextSub === moreSubSection) return;
+                        if (isAuthenticated) pushCustomerHistory();
                         navigateWithLines(
                           () => setMoreSubSection(nextSub),
                           nextSub === 'hub' ? 'back' : 'forward'
@@ -850,23 +1162,14 @@ function AppContent() {
                       onAddComplaint={(c) => setComplaints((prev) => [c, ...prev])}
                       onReplaySplash={() => navigateWithLoader(() => setScreen('splash'))}
                       onLogoutOrLogin={() => {
-                        if (isAuthenticated && authToken) {
-                          void fetch('/api/auth/demo-session', {
-                            method: 'DELETE',
-                            headers: { Authorization: `Bearer ${authToken}` },
-                          }).catch(() => {});
-                        }
                         if (isAuthenticated) {
-                          navigateWithLoader(() => {
-                            setIsAuthenticated(false);
-                            setAuthToken(null);
-                            setActiveTab('home');
-                            setScreen('welcome');
-                          });
+                          setLogoutConfirmOpen(true);
                         } else {
                           navigateWithLines(() => setScreen('login'), 'forward');
                         }
                       }}
+                      onBack={isAuthenticated ? handleCustomerBack : undefined}
+                      backLabel={custBackLabel}
                     />
                   )}
                 </>
@@ -1052,7 +1355,11 @@ function AppContent() {
         <motion.div
           key={screen}
           initial={
-            screen === 'splash' || guestIntroActive
+            screen === 'intro-video' ||
+            screen === 'splash' ||
+            guestIntroActive ||
+            loginIntroActive ||
+            logoutIntroActive
               ? false
               : {
                   opacity: 0,
@@ -1061,10 +1368,16 @@ function AppContent() {
                   filter: 'blur(4px)',
                 }
           }
-          animate={{ opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }}
+          animate={
+            screen === 'intro-video' || screen === 'splash'
+              ? { opacity: 1 }
+              : { opacity: 1, x: 0, scale: 1, filter: 'blur(0px)' }
+          }
           exit={
-            guestIntroActive
+            guestIntroActive || loginIntroActive || logoutIntroActive
               ? { opacity: 0, transition: { duration: 0 } }
+              : screen === 'intro-video' || screen === 'splash'
+              ? { opacity: 0 }
               : {
                   opacity: 0,
                   x: direction === 'forward' ? -14 : 14,
@@ -1116,8 +1429,56 @@ function AppContent() {
         </div>
       </PqModal>
 
+      <PqModal
+        open={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        ariaLabel="Confirm Logout"
+      >
+        <div className="pq-glass-modal pq-fractal-facets rounded-3xl max-w-sm w-full p-6">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#F9EBED] border border-[#A32035]/20 flex items-center justify-center shrink-0">
+              <LogOut className="w-5 h-5 text-[#A32035]" />
+            </div>
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#007A48]">
+                Customer Session
+              </div>
+              <h2 className="text-lg font-bold text-[#1E2022]">Log Out</h2>
+            </div>
+          </div>
+
+          <p className="mt-4 text-sm text-[#1E2022] leading-relaxed">
+            Are you sure you want to log out?
+          </p>
+
+          <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setLogoutConfirmOpen(false)}
+              className="min-h-[44px] px-4 rounded-xl pq-glass-panel border border-black/15 text-xs sm:text-sm font-semibold text-[#1E2022] hover:border-[#007A48] hover:text-[#007A48] transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={executeConfirmedLogout}
+              className="min-h-[44px] px-4 rounded-xl bg-[#A32035] hover:opacity-95 text-white text-xs sm:text-sm font-semibold shadow-sm transition-opacity"
+            >
+              Confirm Logout
+            </button>
+          </div>
+        </div>
+      </PqModal>
+
       <PakQatarAssistant
-        visible={screen === 'app' && !guestIntroActive && !navLoading}
+        key={assistantSessionKey}
+        visible={
+          screen === 'app' &&
+          !guestIntroActive &&
+          !loginIntroActive &&
+          !logoutIntroActive &&
+          !navLoading
+        }
         hasBottomNav={screen === 'app'}
         isAuthenticated={isAuthenticated}
         authToken={authToken}
@@ -1130,6 +1491,30 @@ function AppContent() {
       <AnimatePresence>
         {guestIntroActive && (
           <SplashScreen key="pqfs-guest-intro" onComplete={handleGuestIntroComplete} />
+        )}
+        {loginIntroActive && (
+          <motion.div
+            key="pqfs-login-opening"
+            initial={false}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: PQ_EASE }}
+            className="fixed inset-0 z-50"
+          >
+            <LaunchOpeningScreen onComplete={handleLoginIntroComplete} />
+          </motion.div>
+        )}
+        {logoutIntroActive && (
+          <motion.div
+            key="pqfs-logout-opening"
+            initial={false}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22, ease: PQ_EASE }}
+            className="fixed inset-0 z-50"
+          >
+            <LaunchOpeningScreen onComplete={handleLogoutIntroComplete} />
+          </motion.div>
         )}
       </AnimatePresence>
       <NavigationLoadingOverlay visible={navLoading} />

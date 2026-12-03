@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Calculator, CheckCircle2, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Calculator, CheckCircle2, ChevronRight } from './Pq3dIcons';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { TAKAFUL_PRODUCTS } from '../data/pqfsData';
 import { FamilyProductCategory, TakafulProduct } from '../types/pqfs';

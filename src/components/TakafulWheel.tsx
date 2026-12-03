@@ -10,7 +10,7 @@ import {
   HeartPulse,
   Landmark,
   ShieldCheck,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import { FamilyProductCategory, TakafulProduct } from '../types/pqfs';
 import { TAKAFUL_PRODUCTS } from '../data/pqfsData';
 import { PqFloatingCategoryBar } from './MotionPrimitives';

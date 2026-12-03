@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   TrendingUp,
   Wallet,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import {
   FamilyProductCategory,
   FundHolding,
@@ -52,6 +52,8 @@ interface ProtectionAndInvestmentsProps {
   onRequireLogin: () => void;
   selectedCertModal: TakafulCertificate | null;
   onSelectCertModal: (cert: TakafulCertificate | null) => void;
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 export const ProtectionAndInvestmentsView: React.FC<ProtectionAndInvestmentsProps> = ({
@@ -68,6 +70,8 @@ export const ProtectionAndInvestmentsView: React.FC<ProtectionAndInvestmentsProp
   onRequireLogin,
   selectedCertModal,
   onSelectCertModal,
+  onBack,
+  backLabel = 'Back to Dashboard',
 }) => {
   const { direction } = useScreenTransition();
   const [certStatusFilter, setCertStatusFilter] = useState<'Active' | 'Expired'>('Active');
@@ -188,6 +192,19 @@ export const ProtectionAndInvestmentsView: React.FC<ProtectionAndInvestmentsProp
         title="Processing Your Request"
         subtitle="Updating illustrative Family Takaful Participant Investment Account..."
       />
+
+      {isAuthenticated && onBack && (
+        <div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+      )}
 
       {/* Section Header & Sub-Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">

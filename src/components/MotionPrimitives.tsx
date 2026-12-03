@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from './Pq3dIcons';
 
 export const PQ_EASE = [0.16, 1, 0.3, 1] as const;
 export const PQ_SWEEP_EASE = [0.22, 1, 0.36, 1] as const;

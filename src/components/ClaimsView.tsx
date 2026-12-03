@@ -9,7 +9,7 @@ import {
   PhoneCall,
   Search,
   Upload,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import { ClaimStage, TakafulCertificate, TakafulClaim } from '../types/pqfs';
 import { ensureLoadingAssetsReady, ProcessingOverlay } from './BrandAssets';
 import {
@@ -39,6 +39,8 @@ interface ClaimsViewProps {
   onClaimSubmitted: (newClaim: TakafulClaim) => void;
   onRequireLogin: () => void;
   onOpenSupport: () => void;
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 export const ClaimsView: React.FC<ClaimsViewProps> = ({
@@ -51,6 +53,8 @@ export const ClaimsView: React.FC<ClaimsViewProps> = ({
   onClaimSubmitted,
   onRequireLogin,
   onOpenSupport,
+  onBack,
+  backLabel = 'Back to Dashboard',
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCertId, setSelectedCertId] = useState(
@@ -366,6 +370,19 @@ export const ClaimsView: React.FC<ClaimsViewProps> = ({
 
   return (
     <div className="space-y-6 pb-8">
+      {isAuthenticated && onBack && (
+        <div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#1E2022]">Claims Centre</h1>

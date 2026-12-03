@@ -19,7 +19,7 @@ import {
   Search,
   ShieldCheck,
   UserCheck,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   DEMO_AGENTS,

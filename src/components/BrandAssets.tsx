@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowRight, Play, Volume2, VolumeX } from './Pq3dIcons';
 
 export const OFFICIAL_PQ_LOGO_SRC = '/assets/aistudio/logos-02_d97bc6f0.png';
 export const OFFICIAL_PQ_ORNAMENT_SRC = '/assets/aistudio/elements-04-03_3fbb8977.png';
 export const OFFICIAL_PQ_INTRO_VIDEO_SRC = '/assets/aistudio/pqftl_intro_2s.mp4';
+export const SUPPLIED_INTRO_VIDEO_SRC = '/assets/aistudio/download__1__9f843428.mp4';
 
 /**
  * Exact measured native geometry of `/assets/aistudio/elements-04-03_3fbb8977.png` (3205 x 2983):
@@ -628,14 +630,15 @@ interface LaunchOpeningScreenProps {
 }
 
 /**
- * Immediate ~3-second vertical 9:16 Pak-Qatar Family Takaful launch opening experience:
- * 1. Renders a clean Pak-Qatar brand backdrop (#A32035, #F5B335, #007A48 — never plain white).
- * 2. Places the untouched original ornamental ring (`elements-04-03_3fbb8977.png`) spinning
- *    in the bottom-right corner.
- * 3. Animates the spinning ring diagonally toward the exact center, gently slowing its rotation
- *    to settle upright at 720deg.
- * 4. Smoothly fades in the stationary official Pak-Qatar Family Takaful logo aligned coaxially
- *    with the ring, holds briefly, then transitions cleanly to the Welcome screen.
+ * Shared Pak-Qatar Family Takaful branded intro animation (~3.85s):
+ * Used identically on App Launch, Successful Customer Login, and Successful Customer Logout.
+ * 1. Full-screen Pak-Qatar brand background (#A32035, #F5B335, #007A48 — no glass panels or frames).
+ * 2. Untouched original ornamental ring (`elements-04-03_3fbb8977.png`) starts small in the
+ *    bottom-right corner and slowly zooms into view while rotating gently.
+ * 3. Glides diagonally toward the exact center, gradually slowing both movement and rotation
+ *    until it settles naturally at 0deg upright orientation.
+ * 4. Smoothly fades in the stationary official Pak-Qatar Family Takaful logo directly against
+ *    the background, holds briefly, then calls `onComplete`.
  */
 export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComplete }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -645,9 +648,6 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
   const ringMoverRef = useRef<HTMLDivElement | null>(null);
   const ringSpinnerRef = useRef<HTMLDivElement | null>(null);
   const ringAuraRef = useRef<HTMLDivElement | null>(null);
-  const fractalPrismRef = useRef<HTMLDivElement | null>(null);
-  const glassRevealSweepRef = useRef<HTMLDivElement | null>(null);
-  const centerGlassCardRef = useRef<HTMLDivElement | null>(null);
   const centerLogoRef = useRef<HTMLImageElement | null>(null);
   const wordmarkWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -716,13 +716,9 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
         ringMoverRef.current.style.transform = `translate3d(0px, ${finalCircleY}px, 0) scale(1)`;
         ringMoverRef.current.style.opacity = '1';
       }
-      if (fractalPrismRef.current) {
-        fractalPrismRef.current.style.transform = `translate3d(0px, ${finalCircleY}px, 0) scale(1)`;
-        fractalPrismRef.current.style.opacity = '0.75';
-      }
-      if (centerGlassCardRef.current) {
-        centerGlassCardRef.current.style.opacity = '1';
-        centerGlassCardRef.current.style.transform = 'scale(1)';
+      if (ringAuraRef.current) {
+        ringAuraRef.current.style.transform = `translate3d(0px, ${finalCircleY}px, 0) scale(1.06)`;
+        ringAuraRef.current.style.opacity = '0.7';
       }
       if (centerLogoRef.current) {
         centerLogoRef.current.style.opacity = '1';
@@ -736,19 +732,21 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
       return () => window.clearTimeout(reducedTimer);
     }
 
-    const startScale = 0.72;
-    const halfStartRing = (ringSize * startScale) / 2;
-    const edgeMargin = Math.max(18, Math.round(stageW * 0.055));
-    const startX = Math.max(40, Math.round(stageW / 2 - halfStartRing - edgeMargin));
-    const startY = Math.max(60, Math.round(stageH / 2 - halfStartRing - edgeMargin));
+    const startScale = 0.24;
+    const cornerSettledScale = 0.58;
+    const halfCornerRing = (ringSize * cornerSettledScale) / 2;
+    const edgeMargin = Math.max(22, Math.round(stageW * 0.065));
+    const startX = Math.max(48, Math.round(stageW / 2 - halfCornerRing - edgeMargin));
+    const startY = Math.max(72, Math.round(stageH / 2 - halfCornerRing - edgeMargin));
 
-    const TOTAL_MS = 3050;
-    const SPIN_IN_CORNER_MS = 450;
-    const TRAVEL_END_MS = 1650;
-    const SETTLE_ROTATE_END_MS = 2050;
-    const LOGO_REVEAL_START_MS = 1720;
-    const LOGO_REVEAL_END_MS = 2320;
-    const REVEAL_SWEEP_END_MS = 2680;
+    const TOTAL_MS = 3850;
+    const FADE_IN_MS = 650;
+    const TRAVEL_START_MS = 680;
+    const TRAVEL_END_MS = 2500;
+    const ZOOM_END_MS = 2500;
+    const SETTLE_ROTATE_END_MS = 3050;
+    const LOGO_REVEAL_START_MS = 2350;
+    const LOGO_REVEAL_END_MS = 3100;
 
     const easeInOutCubic = (t: number) =>
       t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -763,36 +761,38 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
     const tick = (now: number) => {
       const elapsed = now - startTime;
 
-      // 1. Ring position & scale: steady in bottom-right corner -> curved diagonal glide to center
+      // 1. Gentle zoom into view from bottom-right corner, continuing smoothly toward center
+      const ringOpacity = easeOutCubic(Math.min(1, elapsed / FADE_IN_MS));
+      const zoomRaw = Math.min(1, elapsed / ZOOM_END_MS);
+      const curScale = startScale + (1 - startScale) * easeInOutCubic(zoomRaw);
+
+      // 2. Ring position: holds gently in bottom-right during initial zoom, then glides diagonally
+      //    and decelerates smoothly as it approaches the center
       let curX = startX;
       let curY = startY;
-      let curScale = startScale;
       let travelProgress = 0;
 
-      if (elapsed > SPIN_IN_CORNER_MS) {
+      if (elapsed > TRAVEL_START_MS) {
         const travelRaw = Math.min(
           1,
-          (elapsed - SPIN_IN_CORNER_MS) / (TRAVEL_END_MS - SPIN_IN_CORNER_MS)
+          (elapsed - TRAVEL_START_MS) / (TRAVEL_END_MS - TRAVEL_START_MS)
         );
-        travelProgress = easeInOutCubic(travelRaw);
-        const arcOffsetX = -Math.sin(travelRaw * Math.PI) * Math.min(26, stageW * 0.055);
+        travelProgress = Math.pow(easeInOutCubic(travelRaw), 0.78);
+        const arcOffsetX = -Math.sin(travelRaw * Math.PI) * Math.min(20, stageW * 0.042);
         curX = startX * (1 - travelProgress) + arcOffsetX;
         curY = startY + (finalCircleY - startY) * travelProgress;
-        curScale = startScale + (1 - startScale) * travelProgress;
       }
 
-      const ringOpacity = Math.min(1, elapsed / 180);
-
-      // 2. Ring rotation: spins immediately in corner, glides smoothly, decelerates to exact 720deg
+      // 3. Slow, regal ring rotation: -210deg -> 0deg over ~3.05s with natural deceleration to rest
       const rotProgress = Math.min(1, elapsed / SETTLE_ROTATE_END_MS);
-      const rotDeg = 720 * (1 - Math.pow(1 - rotProgress, 2.2));
+      const rotDeg = -210 * Math.pow(1 - rotProgress, 2.1);
 
       if (bgFacetLayerRef.current) {
-        const parallaxX = (0.5 - travelProgress) * 14;
-        const parallaxY = (0.5 - travelProgress) * 18;
+        const parallaxX = (0.5 - travelProgress) * 12;
+        const parallaxY = (0.5 - travelProgress) * 16;
         bgFacetLayerRef.current.style.transform = `translate3d(${parallaxX.toFixed(
           2
-        )}px, ${parallaxY.toFixed(2)}px, 0) scale(1.06)`;
+        )}px, ${parallaxY.toFixed(2)}px, 0) scale(1.04)`;
       }
 
       if (ringMoverRef.current) {
@@ -805,53 +805,21 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
         ringSpinnerRef.current.style.transform = `rotate(${rotDeg.toFixed(2)}deg)`;
       }
       if (ringAuraRef.current) {
-        const auraOpacity = 0.52 + 0.48 * ringOpacity;
+        const auraOpacity = ringOpacity * (0.45 + 0.35 * travelProgress);
         ringAuraRef.current.style.opacity = auraOpacity.toFixed(3);
         ringAuraRef.current.style.transform = `translate3d(${curX.toFixed(2)}px, ${curY.toFixed(
           2
         )}px, 0) scale(${(curScale * 1.08).toFixed(4)})`;
       }
-      if (fractalPrismRef.current) {
-        const prismRot = -rotDeg * 0.22;
-        const prismScale = curScale * (0.96 + 0.06 * travelProgress);
-        const prismOpacity = Math.min(0.88, ringOpacity * (0.55 + 0.33 * travelProgress));
-        fractalPrismRef.current.style.opacity = prismOpacity.toFixed(3);
-        fractalPrismRef.current.style.transform = `translate3d(${curX.toFixed(
-          2
-        )}px, ${curY.toFixed(2)}px, 0) rotate(${prismRot.toFixed(
-          2
-        )}deg) scale(${prismScale.toFixed(4)})`;
-      }
 
-      // 3. Official Pak-Qatar logo reveal & glass refraction transition once ring reaches center
+      // 4. Official Pak-Qatar logo smooth fade-in once ring settles in center
       const logoProgress = Math.max(
         0,
         Math.min(1, (elapsed - LOGO_REVEAL_START_MS) / (LOGO_REVEAL_END_MS - LOGO_REVEAL_START_MS))
       );
       const logoEase = easeOutCubic(logoProgress);
-      const logoScale = 0.94 + 0.06 * logoEase;
-      const wordmarkY = 8 * (1 - logoEase);
-
-      if (centerGlassCardRef.current) {
-        const lensOpacity = logoEase * 0.92;
-        const lensScale = 0.92 + 0.08 * logoEase;
-        centerGlassCardRef.current.style.opacity = lensOpacity.toFixed(3);
-        centerGlassCardRef.current.style.transform = `scale(${lensScale.toFixed(4)})`;
-      }
-
-      if (glassRevealSweepRef.current) {
-        const sweepProgress = Math.max(
-          0,
-          Math.min(1, (elapsed - LOGO_REVEAL_START_MS) / (REVEAL_SWEEP_END_MS - LOGO_REVEAL_START_MS))
-        );
-        const sweepBell = Math.sin(sweepProgress * Math.PI);
-        const sweepX = -75 + sweepProgress * 150;
-        const sweepY = -20 + sweepProgress * 40;
-        glassRevealSweepRef.current.style.opacity = (sweepBell * 0.72).toFixed(3);
-        glassRevealSweepRef.current.style.transform = `translate3d(${sweepX.toFixed(
-          2
-        )}%, ${sweepY.toFixed(2)}%, 0)`;
-      }
+      const logoScale = 0.96 + 0.04 * logoEase;
+      const wordmarkY = 6 * (1 - logoEase);
 
       if (centerLogoRef.current) {
         centerLogoRef.current.style.opacity = logoEase.toFixed(3);
@@ -880,15 +848,12 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
     };
   }, [finalCircleY, prefersReducedMotion, ringSize, stageH, stageW]);
 
-  const cardWidth = Math.max(bottomWidth + 46, ringSize + 64);
-  const cardHeight = ringSize + bottomHeight + 48;
-
   return (
     <div
       className="fixed inset-0 z-50 overflow-hidden select-none flex items-center justify-center bg-[#005130]"
       aria-label="Pak-Qatar Family Takaful"
     >
-      {/* Outer Ambient Pak-Qatar Emerald, Burgundy & Gold Silk Refraction Field (Never Plain White) */}
+      {/* Outer Ambient Pak-Qatar Emerald, Burgundy & Gold Silk Ground */}
       <div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none"
@@ -903,7 +868,7 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
         ref={stageRef}
         className="relative h-[100dvh] w-full sm:w-[min(100vw,calc(100dvh*9/16))] overflow-hidden flex items-center justify-center"
       >
-        {/* Base Fractal-Glass Chromatic Silk Ground (#F5B335 center warmth + #A32035 & #007A48 corner refractions) */}
+        {/* Base Chromatic Silk Ground (#F5B335 center warmth + #A32035 & #007A48 ambient corners) */}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
@@ -913,13 +878,12 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
           }}
         />
 
-        {/* Layered Translucent Crystalline Facets & Shariah-Conscious 8-Point Geometric Lattice */}
+        {/* Soft Full-Viewport Shariah-Conscious Geometric Lattice & Chromatic Atmosphere (No Glass Cards/Edges) */}
         <div
           ref={bgFacetLayerRef}
           aria-hidden="true"
           className="absolute -inset-6 pointer-events-none will-change-transform"
         >
-          {/* Geometric Crystalline Lattice Overlay */}
           <div
             className="absolute inset-0 opacity-85"
             style={{
@@ -928,150 +892,32 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
               backgroundSize: '128px 128px',
             }}
           />
-
-          {/* Translucent Overlapping Glass Facet Planes */}
           <div
-            className="absolute -top-12 -right-12 w-[72%] h-[44%] rotate-[18deg] backdrop-blur-[8px] border border-white/30"
+            className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(145deg, rgba(255, 255, 255, 0.24) 0%, rgba(163, 32, 53, 0.14) 55%, rgba(245, 179, 53, 0.08) 100%)',
-              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.42)',
-            }}
-          />
-          <div
-            className="absolute -bottom-14 -left-14 w-[76%] h-[46%] -rotate-[16deg] backdrop-blur-[8px] border border-white/28"
-            style={{
-              background:
-                'linear-gradient(135deg, rgba(0, 122, 72, 0.16) 0%, rgba(255, 255, 255, 0.2) 52%, rgba(245, 179, 53, 0.12) 100%)',
-              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.36)',
-            }}
-          />
-          <div
-            className="absolute top-[24%] -left-[18%] w-[64%] h-[36%] rotate-[34deg] border border-white/24"
-            style={{
-              background:
-                'linear-gradient(120deg, rgba(255, 255, 255, 0.2) 0%, rgba(245, 179, 53, 0.08) 60%, transparent 100%)',
-            }}
-          />
-          <div
-            className="absolute bottom-[18%] -right-[16%] w-[62%] h-[34%] -rotate-[28deg] border border-white/22"
-            style={{
-              background:
-                'linear-gradient(215deg, rgba(255, 255, 255, 0.18) 0%, rgba(163, 32, 53, 0.09) 55%, transparent 100%)',
+                'radial-gradient(circle at 86% 14%, rgba(163, 32, 53, 0.16) 0%, transparent 45%), radial-gradient(circle at 14% 86%, rgba(0, 122, 72, 0.18) 0%, transparent 48%)',
             }}
           />
         </div>
 
-        {/* Soft Ambient Diagonal Glass Refraction Passing Through Opening */}
-        {!prefersReducedMotion && (
-          <motion.div
-            aria-hidden="true"
-            className="absolute -inset-1/2 pointer-events-none will-change-transform"
-            style={{
-              background:
-                'linear-gradient(125deg, transparent 36%, rgba(255, 252, 240, 0.32) 48%, rgba(245, 179, 53, 0.12) 53%, rgba(163, 32, 53, 0.07) 58%, transparent 68%)',
-            }}
-            initial={{ x: '-42%', y: '-18%' }}
-            animate={{ x: '42%', y: '18%' }}
-            transition={{ duration: 2.9, ease: [0.22, 1, 0.36, 1] }}
-          />
-        )}
-
-        {/* Delicate Tracking Fractal Light Pattern Following the Ring's Diagonal Flight */}
-        <div
-          ref={fractalPrismRef}
-          aria-hidden="true"
-          className="absolute left-1/2 top-1/2 pointer-events-none will-change-transform"
-          style={{
-            width: Math.round(ringSize * 1.62),
-            height: Math.round(ringSize * 1.62),
-            marginLeft: -Math.round((ringSize * 1.62) / 2),
-            marginTop: -Math.round((ringSize * 1.62) / 2),
-            opacity: prefersReducedMotion ? 0.75 : 0,
-          }}
-        >
-          <svg viewBox="0 0 240 240" className="w-full h-full overflow-visible" fill="none">
-            <defs>
-              <linearGradient id="pq-prism-gold" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.65" />
-                <stop offset="50%" stopColor="#F5B335" stopOpacity="0.34" />
-                <stop offset="100%" stopColor="#A32035" stopOpacity="0.22" />
-              </linearGradient>
-              <linearGradient id="pq-prism-emerald" x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.58" />
-                <stop offset="52%" stopColor="#007A48" stopOpacity="0.24" />
-                <stop offset="100%" stopColor="#F5B335" stopOpacity="0.28" />
-              </linearGradient>
-            </defs>
-            {/* Outer rotated crystalline squares forming delicate fractal 8-point geometry */}
-            <rect
-              x="44"
-              y="44"
-              width="152"
-              height="152"
-              rx="10"
-              stroke="url(#pq-prism-gold)"
-              strokeWidth="1.15"
-              fill="rgba(255, 255, 255, 0.06)"
-            />
-            <rect
-              x="44"
-              y="44"
-              width="152"
-              height="152"
-              rx="10"
-              transform="rotate(45 120 120)"
-              stroke="url(#pq-prism-emerald)"
-              strokeWidth="1.15"
-              fill="rgba(255, 255, 255, 0.05)"
-            />
-            <circle
-              cx="120"
-              cy="120"
-              r="98"
-              stroke="#FFFFFF"
-              strokeOpacity="0.34"
-              strokeWidth="0.9"
-              strokeDasharray="6 6"
-            />
-          </svg>
-        </div>
-
-        {/* Subtle Tracking Depth Aura Behind the Moving Ornamental Ring */}
+        {/* Soft Warm Radial Light Behind Moving Ring (Borderless Atmosphere Only) */}
         <div
           ref={ringAuraRef}
           aria-hidden="true"
           className="absolute left-1/2 top-1/2 pointer-events-none will-change-transform"
           style={{
-            width: Math.round(ringSize * 1.48),
-            height: Math.round(ringSize * 1.48),
-            marginLeft: -Math.round((ringSize * 1.48) / 2),
-            marginTop: -Math.round((ringSize * 1.48) / 2),
+            width: Math.round(ringSize * 1.55),
+            height: Math.round(ringSize * 1.55),
+            marginLeft: -Math.round((ringSize * 1.55) / 2),
+            marginTop: -Math.round((ringSize * 1.55) / 2),
             background:
-              'radial-gradient(circle, rgba(255, 251, 240, 0.68) 0%, rgba(245, 179, 53, 0.22) 44%, rgba(0, 122, 72, 0.08) 64%, transparent 76%)',
+              'radial-gradient(circle, rgba(255, 251, 240, 0.62) 0%, rgba(245, 179, 53, 0.18) 44%, rgba(0, 122, 72, 0.06) 64%, transparent 74%)',
             opacity: 0,
           }}
         />
 
-        {/* Settled Center Frosted Crystal-Glass Lockup Plane Revealed with the Logo */}
-        <div
-          ref={centerGlassCardRef}
-          aria-hidden="true"
-          className="absolute left-1/2 top-1/2 rounded-[36px] backdrop-blur-md border border-white/65 pointer-events-none will-change-transform"
-          style={{
-            width: cardWidth,
-            height: cardHeight,
-            marginLeft: -Math.round(cardWidth / 2),
-            marginTop: -Math.round(cardHeight / 2),
-            background:
-              'radial-gradient(circle at 20% 15%, rgba(255, 255, 255, 0.56) 0%, rgba(255, 248, 228, 0.36) 52%, rgba(245, 179, 53, 0.14) 100%)',
-            boxShadow:
-              '0 28px 60px -18px rgba(0, 62, 36, 0.24), 0 10px 26px -12px rgba(163, 32, 53, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(245, 179, 53, 0.25)',
-            opacity: prefersReducedMotion ? 1 : 0,
-          }}
-        />
-
-        {/* Animated Pak-Qatar Ornamental Ring & Coaxial Center Logo */}
+        {/* Animated Pak-Qatar Ornamental Ring & Coaxial Center Logo Directly Against Background */}
         <div
           ref={ringMoverRef}
           className="absolute left-1/2 top-1/2 will-change-transform pointer-events-none"
@@ -1083,26 +929,13 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
             opacity: prefersReducedMotion ? 1 : 0,
           }}
         >
-          {/* Dimensional Glass Bevel & Specular Ring Reflection Framing the Untouched Ring */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-[1.5%] rounded-full pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 250, 236, 0.22) 56%, rgba(0, 122, 72, 0.08) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.65)',
-              boxShadow:
-                '0 14px 30px -10px rgba(0, 60, 34, 0.22), 0 4px 12px -4px rgba(163, 32, 53, 0.14), inset 0 2px 6px rgba(255, 255, 255, 0.72), inset 0 -2px 6px rgba(163, 32, 53, 0.12)',
-            }}
-          />
-
-          {/* Untouched Official Circular Ornamental Ring Spinning Smoothly Around True Pivot */}
+          {/* Untouched Official Circular Ornamental Ring Rotating Slowly Around True Pivot */}
           <div
             ref={ringSpinnerRef}
             className="relative w-full h-full will-change-transform"
             style={{
               transformOrigin: '50% 50%',
-              filter: 'drop-shadow(0 2px 4px rgba(30, 32, 34, 0.16))',
+              filter: 'drop-shadow(0 2px 6px rgba(30, 32, 34, 0.15))',
             }}
           >
             <img
@@ -1155,20 +988,6 @@ export const LaunchOpeningScreen: React.FC<LaunchOpeningScreenProps> = ({ onComp
               className="w-full h-full object-contain block"
             />
           </div>
-        )}
-
-        {/* Glass Prism Light Transition Sweeping Across as Official Logo Reveals */}
-        {!prefersReducedMotion && (
-          <div
-            ref={glassRevealSweepRef}
-            aria-hidden="true"
-            className="absolute -inset-1/3 pointer-events-none will-change-transform"
-            style={{
-              opacity: 0,
-              background:
-                'linear-gradient(118deg, transparent 34%, rgba(255, 255, 255, 0.58) 47%, rgba(245, 179, 53, 0.22) 51%, rgba(0, 122, 72, 0.12) 55%, rgba(163, 32, 53, 0.1) 59%, transparent 68%)',
-            }}
-          />
         )}
       </div>
     </div>
@@ -1227,5 +1046,203 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
         </motion.div>
       )}
     </AnimatePresence>
+  );
+};
+
+interface ReferenceIntroVideoScreenProps {
+  onNext: () => void;
+}
+
+export const ReferenceIntroVideoScreen: React.FC<ReferenceIntroVideoScreenProps> = ({
+  onNext,
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+
+  const [isMuted, setIsMuted] = useState(true);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoEnded, setVideoEnded] = useState(false);
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const fallbackTriggeredRef = useRef(false);
+
+  const triggerGracefulFallback = useCallback(() => {
+    if (fallbackTriggeredRef.current) return;
+    fallbackTriggeredRef.current = true;
+    onNextRef.current();
+  }, []);
+
+  const attemptPlayback = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultMuted = true;
+    video.muted = true;
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          setPlaybackBlocked(false);
+        })
+        .catch(() => {
+          setPlaybackBlocked(true);
+        });
+    }
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    const video = videoRef.current;
+    const nextMuted = !isMuted;
+    if (video) {
+      video.defaultMuted = nextMuted;
+      video.muted = nextMuted;
+      if (!nextMuted && video.paused) {
+        void video.play().catch(() => {});
+      }
+    }
+    setIsMuted(nextMuted);
+  }, [isMuted]);
+
+  useEffect(() => {
+    attemptPlayback();
+    // Safety watchdog: if video metadata/frame never loads within 7s, fall back gracefully to Welcome
+    const stallTimer = window.setTimeout(() => {
+      const video = videoRef.current;
+      if (!video || (video.readyState < 2 && video.currentTime === 0 && !video.ended)) {
+        triggerGracefulFallback();
+      }
+    }, 7000);
+    return () => window.clearTimeout(stallTimer);
+  }, [attemptPlayback, triggerGracefulFallback]);
+
+  return (
+    <div
+      className="relative w-full min-h-[100dvh] h-[100dvh] overflow-hidden bg-[#3B0712] flex items-center justify-center"
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 50% 42%, #781527 0%, #4F0B18 62%, #2D050D 100%)',
+      }}
+    >
+      <div className="relative h-[100dvh] w-full sm:w-[min(100vw,calc(100dvh*9/16))] flex items-center justify-center">
+        {/* Subtle visible branded layer while the first video frame buffers */}
+        {!videoReady && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 flex flex-col items-center justify-center px-6 pointer-events-none select-none"
+          >
+            <img
+              src={OFFICIAL_PQ_LOGO_SRC}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="h-24 w-auto object-contain opacity-80 drop-shadow-md"
+            />
+          </div>
+        )}
+
+        <video
+          ref={videoRef}
+          src={SUPPLIED_INTRO_VIDEO_SRC}
+          autoPlay
+          muted={isMuted}
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          controlsList="nodownload noplaybackrate"
+          aria-label="Pak-Qatar Family Takaful Introduction"
+          onLoadedData={() => setVideoReady(true)}
+          onCanPlay={() => setVideoReady(true)}
+          onPlay={() => {
+            setVideoReady(true);
+            setPlaybackBlocked(false);
+          }}
+          onEnded={() => setVideoEnded(true)}
+          onError={triggerGracefulFallback}
+          className={`relative z-10 w-full h-full object-contain block select-none pointer-events-none transition-opacity duration-200 ${
+            videoReady ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+
+        <AnimatePresence>
+          {!videoEnded && !playbackBlocked && (
+            <motion.button
+              key="pqfs-video-sound-toggle"
+              type="button"
+              onClick={toggleSound}
+              aria-label={isMuted ? 'Unmute intro audio' : 'Mute intro audio'}
+              title={isMuted ? 'Unmute sound' : 'Mute sound'}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 z-20 w-10 h-10 rounded-full bg-[#3B0712]/70 hover:bg-[#A32035]/90 backdrop-blur-md border border-white/25 text-white shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)] flex items-center justify-center transition-colors"
+            >
+              {isMuted ? (
+                <VolumeX className="w-[18px] h-[18px] text-white" />
+              ) : (
+                <Volume2 className="w-[18px] h-[18px] text-white" />
+              )}
+            </motion.button>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {playbackBlocked && !videoEnded && (
+            <motion.div
+              key="pqfs-video-tap-play"
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black/25 backdrop-blur-[2px]"
+            >
+              <button
+                type="button"
+                onClick={attemptPlayback}
+                className="min-h-[52px] px-6 rounded-full bg-[#A32035] hover:bg-[#8E1B2E] active:scale-[0.98] text-white font-sans font-semibold text-sm tracking-wide border border-white/30 shadow-[0_16px_36px_-8px_rgba(0,0,0,0.65)] inline-flex items-center gap-2.5 transition-all"
+              >
+                <Play className="w-4 h-4 text-white" />
+                <span>Play Introduction</span>
+              </button>
+              <button
+                type="button"
+                onClick={triggerGracefulFallback}
+                className="min-h-[40px] px-4 text-xs font-sans font-medium tracking-wider uppercase text-white/85 hover:text-white underline underline-offset-4"
+              >
+                Continue to Welcome
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {videoEnded && (
+            <motion.div
+              key="pqfs-intro-next-cta"
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: 18, scale: 0.96 }
+              }
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.18 : 0.42,
+                ease: [0.16, 1, 0.3, 1],
+              }}
+              className="absolute inset-x-0 bottom-5 sm:bottom-7 pb-safe z-20 flex justify-center px-6"
+            >
+              <button
+                type="button"
+                onClick={onNext}
+                className="min-h-[48px] px-9 rounded-full bg-[#A32035] hover:bg-[#8E1B2E] active:scale-[0.98] text-white font-sans font-semibold text-sm tracking-[0.16em] uppercase border border-white/25 shadow-[0_16px_36px_-8px_rgba(0,0,0,0.65)] inline-flex items-center justify-center gap-2.5 transition-all"
+              >
+                <span>NEXT</span>
+                <ArrowRight className="w-4 h-4 text-white" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
   );
 };

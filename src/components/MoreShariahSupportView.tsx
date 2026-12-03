@@ -19,7 +19,7 @@ import {
   RotateCcw,
   Scale,
   ShieldCheck,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import { LanguageCode, MoreSubSection, SupportComplaint } from '../types/pqfs';
 import {
   DEMO_AGENTS,
@@ -51,6 +51,8 @@ interface MoreViewProps {
   onAddComplaint: (c: SupportComplaint) => void;
   onReplaySplash: () => void;
   onLogoutOrLogin: () => void;
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 export const MoreShariahSupportView: React.FC<MoreViewProps> = ({
@@ -67,6 +69,8 @@ export const MoreShariahSupportView: React.FC<MoreViewProps> = ({
   onAddComplaint,
   onReplaySplash,
   onLogoutOrLogin,
+  onBack,
+  backLabel = 'Back to Dashboard',
 }) => {
   const { direction } = useScreenTransition();
   const [selectedShariahId, setSelectedShariahId] = useState(SHARIAH_MODULES[0].id);
@@ -113,11 +117,11 @@ export const MoreShariahSupportView: React.FC<MoreViewProps> = ({
         <div className="space-y-6 pb-8">
         <button
           type="button"
-          onClick={() => onSubSectionChange('hub')}
-          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-medium text-[#5C6066] hover:text-[#A32035]"
+          onClick={() => (isAuthenticated && onBack ? onBack() : onSubSectionChange('hub'))}
+          className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to More</span>
+          <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+          <span>{isAuthenticated && onBack ? backLabel : 'Back to More'}</span>
         </button>
 
         <div>
@@ -202,11 +206,11 @@ export const MoreShariahSupportView: React.FC<MoreViewProps> = ({
       <div className="space-y-6 pb-8">
         <button
           type="button"
-          onClick={() => onSubSectionChange('hub')}
-          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-medium text-[#5C6066] hover:text-[#A32035]"
+          onClick={() => (isAuthenticated && onBack ? onBack() : onSubSectionChange('hub'))}
+          className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to More</span>
+          <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+          <span>{isAuthenticated && onBack ? backLabel : 'Back to More'}</span>
         </button>
 
         <div>
@@ -398,11 +402,11 @@ export const MoreShariahSupportView: React.FC<MoreViewProps> = ({
         <div className="space-y-6 pb-8">
           <button
             type="button"
-            onClick={() => onSubSectionChange('hub')}
-            className="min-h-[44px] inline-flex items-center gap-2 text-sm font-medium text-[#5C6066] hover:text-[#A32035]"
+            onClick={() => (isAuthenticated && onBack ? onBack() : onSubSectionChange('hub'))}
+            className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to More</span>
+            <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+            <span>{isAuthenticated && onBack ? backLabel : 'Back to More'}</span>
           </button>
 
           <div>
@@ -427,6 +431,19 @@ export const MoreShariahSupportView: React.FC<MoreViewProps> = ({
     // Main More Hub
     return (
       <div className="space-y-6 pb-8">
+        {isAuthenticated && onBack && (
+          <div>
+            <button
+              type="button"
+              onClick={onBack}
+              className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+              <span>{backLabel}</span>
+            </button>
+          </div>
+        )}
+
         <div>
           <h1 className="text-2xl font-bold text-[#1E2022]">More, Shariah & Support</h1>
           <p className="text-xs text-[#5C6066] mt-0.5">

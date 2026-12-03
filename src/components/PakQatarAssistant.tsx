@@ -13,7 +13,7 @@ import {
   Send,
   ShieldCheck,
   X,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import {
   ContributionPayment,
   LanguageCode,
@@ -190,24 +190,35 @@ const AssistantEmblem: React.FC<{ size?: number; animate?: boolean }> = ({
         className="pointer-events-none select-none will-change-transform"
       />
 
-      {/* Fixed centered 4-point Gemini spark star in Burgundy (#A32035) to Yellow (#F5B335) */}
+      {/* Fixed centered 3D sculpted 4-point spark star in Burgundy (#A32035) to Yellow (#F5B335) */}
       <svg
         width={starSize}
         height={starSize}
         viewBox="0 0 24 24"
         fill="none"
-        className="relative z-10 shrink-0"
+        className="relative z-10 shrink-0 pq-3d-icon"
       >
         <defs>
           <linearGradient id={gradId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#A32035" />
-            <stop offset="58%" stopColor="#C84632" />
+            <stop offset="0%" stopColor="#D6324C" />
+            <stop offset="52%" stopColor="#A32035" />
             <stop offset="100%" stopColor="#F5B335" />
           </linearGradient>
         </defs>
         <path
+          d="M12.6 2.8C13.5 8.1 17 11.6 22.3 12.5C17 13.4 13.5 16.9 12.6 22.2C11.7 16.9 8.2 13.4 2.9 12.5C8.2 11.6 11.7 8.1 12.6 2.8Z"
+          fill="#1E2022"
+          fillOpacity="0.22"
+        />
+        <path
           d="M12 2C12.95 7.45 16.55 11.05 22 12C16.55 12.95 12.95 16.55 12 22C11.05 16.55 7.45 12.95 2 12C7.45 11.05 11.05 7.45 12 2Z"
           fill={`url(#${gradId})`}
+        />
+        {/* Lit top-left 3D facet highlight */}
+        <path
+          d="M12 2C11.05 7.45 7.45 11.05 2 12L12 12V2Z"
+          fill="#FFFFFF"
+          fillOpacity="0.28"
         />
       </svg>
     </span>

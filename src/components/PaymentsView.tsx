@@ -7,7 +7,7 @@ import {
   Info,
   Receipt,
   ShieldCheck,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import { ContributionPayment } from '../types/pqfs';
 import { DEMO_CUSTOMER } from '../data/pqfsData';
 import { ensureLoadingAssetsReady, PakQatarLogo, ProcessingOverlay } from './BrandAssets';
@@ -27,6 +27,8 @@ interface PaymentsViewProps {
   onSelectPayTarget: (payment: ContributionPayment | null) => void;
   onPaymentCompleted: (paymentId: string, method: string, newRef: string) => void;
   onRequireLogin: () => void;
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 export const PaymentsView: React.FC<PaymentsViewProps> = ({
@@ -37,6 +39,8 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
   onSelectPayTarget,
   onPaymentCompleted,
   onRequireLogin,
+  onBack,
+  backLabel = 'Back to Dashboard',
 }) => {
   const [selectedMethod, setSelectedMethod] = useState<string>('Raast Instant Transfer (Demo)');
   const [payStep, setPayStep] = useState<'review' | 'confirm' | 'result'>('review');
@@ -312,6 +316,19 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
 
   return (
     <div className="space-y-6 pb-8">
+      {isAuthenticated && onBack && (
+        <div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-[40px] px-3.5 rounded-xl pq-glass-panel border border-[#A32035]/20 hover:border-[#A32035] inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#1E2022] hover:text-[#A32035] transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#A32035]" />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+      )}
+
       <div>
         <h1 className="text-2xl font-bold text-[#1E2022]">Contributions & Payments</h1>
         <p className="text-xs text-[#5C6066] mt-0.5">

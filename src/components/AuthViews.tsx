@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Smartphone,
   User,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import { LanguageCode } from '../types/pqfs';
 import { DEMO_CUSTOMER, PQFS_VERIFIED_CONTACT } from '../data/pqfsData';
 import { PakQatarLogo } from './BrandAssets';

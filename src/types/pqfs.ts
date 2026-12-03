@@ -6,7 +6,7 @@ export type NavTab = 'home' | 'protection' | 'claims' | 'payments' | 'family' | 
 
 export type LanguageCode = 'en' | 'ur';
 
-export type AuthScreen = 'splash' | 'welcome' | 'login' | 'register' | 'biometric' | 'app';
+export type AuthScreen = 'intro-video' | 'splash' | 'welcome' | 'login' | 'register' | 'biometric' | 'app';
 
 export type ProtectionSubTab = 'explore' | 'certificates' | 'investments';
 

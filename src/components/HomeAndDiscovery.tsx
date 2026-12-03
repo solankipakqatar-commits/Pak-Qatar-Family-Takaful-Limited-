@@ -17,7 +17,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
-} from 'lucide-react';
+} from './Pq3dIcons';
 import {
   AppNotification,
   ContributionPayment,
@@ -773,43 +773,77 @@ export const CustomerDashboardView: React.FC<CustomerDashboardViewProps> = ({
 const TakafulShieldEmblem: React.FC = () => (
   <svg
     viewBox="0 0 120 128"
-    className="w-28 h-28 sm:w-32 sm:h-32 mx-auto select-none"
+    className="w-28 h-28 sm:w-32 sm:h-32 mx-auto select-none pq-3d-icon"
     aria-hidden="true"
   >
-    {/* Outer Burgundy Shield */}
+    <defs>
+      <linearGradient id="pq3d-emblem-burgundy" x1="12" y1="6" x2="108" y2="122" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#C9324B" />
+        <stop offset="55%" stopColor="#A32035" />
+        <stop offset="100%" stopColor="#721222" />
+      </linearGradient>
+      <linearGradient id="pq3d-emblem-surface" x1="20" y1="14" x2="100" y2="112" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFFFFF" />
+        <stop offset="60%" stopColor="#F2F7F4" />
+        <stop offset="100%" stopColor="#D9EAE0" />
+      </linearGradient>
+      <linearGradient id="pq3d-emblem-gold" x1="50" y1="32" x2="70" y2="48" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFE89E" />
+        <stop offset="50%" stopColor="#F5B335" />
+        <stop offset="100%" stopColor="#B87606" />
+      </linearGradient>
+      <linearGradient id="pq3d-emblem-green" x1="37" y1="28" x2="83" y2="97" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#009E5E" />
+        <stop offset="60%" stopColor="#007A48" />
+        <stop offset="100%" stopColor="#005230" />
+      </linearGradient>
+    </defs>
+    {/* Extruded 3D Shield Depth Shadow */}
+    <path
+      d="M62 9 L110 27 V63 C110 92 90 113 62 125 C34 113 14 92 14 63 V27 L62 9 Z"
+      fill="#1E2022"
+      fillOpacity="0.16"
+    />
+    {/* Outer Sculpted Burgundy Shield */}
     <path
       d="M60 6 L108 24 V60 C108 89 88 110 60 122 C32 110 12 89 12 60 V24 L60 6 Z"
-      fill="#EAF3EE"
-      stroke="#A32035"
-      strokeWidth="4.5"
-      strokeLinejoin="round"
+      fill="url(#pq3d-emblem-burgundy)"
     />
-    {/* Subtle Gold Inner Accent Line */}
+    {/* Top-Left Specular Bevel Rim */}
     <path
-      d="M60 15 L99 30 V59 C99 83 82 101 60 112 C38 101 21 83 21 59 V30 L60 15 Z"
-      fill="#FFFFFF"
-      stroke="#F5B335"
-      strokeWidth="1.6"
+      d="M15 58 V25.5 L60 8.5 L105 25.5"
+      fill="none"
+      stroke="#FFFFFF"
+      strokeOpacity="0.45"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
+    {/* Inner Raised Pearl-Glass Crest */}
+    <path
+      d="M60 14 L99 29 V59 C99 83 82 101 60 112 C38 101 21 83 21 59 V29 L60 14 Z"
+      fill="url(#pq3d-emblem-surface)"
+      stroke="url(#pq3d-emblem-gold)"
+      strokeWidth="2.2"
       strokeLinejoin="round"
     />
-    {/* Protective Green Islamic Arch & Star Emblem */}
+    {/* Protective 3D Emerald Arch */}
     <path
       d="M60 28 C74 38 83 49 83 63 C83 78 73 90 60 97 C47 90 37 78 37 63 C37 49 46 38 60 28 Z"
-      fill="#A32035"
-      fillOpacity="0.12"
-      stroke="#007A48"
-      strokeWidth="2.5"
+      fill="url(#pq3d-emblem-green)"
+      fillOpacity="0.14"
+      stroke="url(#pq3d-emblem-green)"
+      strokeWidth="2.8"
     />
-    {/* Central Geometric Check / Crest */}
+    {/* Central Embossed Checkmark */}
     <path
       d="M47 64 L56 73 L74 53"
       fill="none"
-      stroke="#007A48"
-      strokeWidth="4"
+      stroke="url(#pq3d-emblem-green)"
+      strokeWidth="4.6"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <circle cx="60" cy="40" r="3.5" fill="#F5B335" />
+    <circle cx="60" cy="40" r="4.2" fill="url(#pq3d-emblem-gold)" />
   </svg>
 );
 
